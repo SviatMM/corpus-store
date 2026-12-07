@@ -1,0 +1,192 @@
+# ==============================================================================
+# CORPUS TERRAE · Docker Compose (PostgreSQL 18 + one-shot migrate + FastAPI)
+# Принцип найменших привілеїв:
+#   - migrate підключається як superuser -> DDL, сідінг, GRANT для corpus_app
+#   - api працює під роллю corpus_app (NOSUPERUSER, лише DML) із SKIP_STARTUP_DDL=1
+# ==============================================================================
+
+name: corpus-terrae
+
+services:
+  db:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: store_db
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres_dev_super}
+    ports:
+      - "127.0.0.1:${POSTGRES_HOST_PORT:-5433}:5432"
+    volumes:
+      # У PostgreSQL 18 офіційний PGDATA лежить у /var/lib/postgresql/18/docker,
+      # тому іменований volume монтується саме в /var/lib/postgresql (без /data).
+      - pgdata:/var/lib/postgresql
+      - ./src/db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ./src/db/roles.sql:/docker-entrypoint-initdb.d/02-roles.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+    networks:
+      - corpus_net
+
+  migrate:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: corpus-terrae-api:local
+    restart: "no"
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres_dev_super}@db:5432/store_db
+      CORPUS_APP_PASSWORD: ${CORPUS_APP_PASSWORD:-corpus_app_dev_pass}
+    command:
+      - python
+      - -c
+      - |
+        import os
+        import time
+        from pathlib import Path
+        import psycopg
+        from psycopg import sql
+        from db.connection import get_connection
+        from db.seed import init_db
+
+        # 1. Чекаємо готовності TCP-порту PostgreSQL після первинного initdb
+        for attempt in range(10):
+            try:
+                init_db()
+                break
+            except psycopg.OperationalError:
+                if attempt == 9:
+                    raise
+                time.sleep(1)
+
+        # 2. Гарантуємо наявність ролей найменших привілеїв, GRANT-прав і актуального пароля corpus_app
+        roles_sql = Path("/app/src/db/roles.sql").read_text(encoding="utf-8")
+        app_password = os.environ.get("CORPUS_APP_PASSWORD", "corpus_app_dev_pass")
+        with get_connection() as conn, conn.cursor() as cur:
+            cur.execute(roles_sql)
+            cur.execute(
+                sql.SQL("ALTER ROLE corpus_app WITH PASSWORD {}").format(
+                    sql.Literal(app_password)
+                )
+            )
+        print("CORPUS TERRAE migrate: схему, сідінг і права corpus_app застосовано.")
+    healthcheck:
+      disable: true
+    networks:
+      - corpus_net
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: corpus-terrae-api:local
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      DATABASE_URL: postgresql://corpus_app:${CORPUS_APP_PASSWORD:-corpus_app_dev_pass}@db:5432/store_db
+      SKIP_STARTUP_DDL: "1"
+      LOG_SQL: ${LOG_SQL:-1}
+      JWT_SECRET: ${JWT_SECRET:-corpus-terrae-dev-secret-change-in-prod-32b}
+      APP_ENV: ${APP_ENV:-development}
+      NOVAPOSHTA_API_KEY: ${NOVAPOSHTA_API_KEY:-}
+      BANK_API_URL: http://bank:8001
+      BANK_PUBLIC_URL: ${BANK_PUBLIC_URL:-http://127.0.0.1:8001}
+      BANK_MERCHANT_KEY: ${BANK_MERCHANT_KEY:-cb_live_corpus_terrae_merchant_key_2026}
+      BANK_WEBHOOK_SECRET: ${BANK_WEBHOOK_SECRET:-cb_whsec_corpus_terrae_hmac_secret_2026}
+      STORE_PUBLIC_URL: ${STORE_PUBLIC_URL:-http://127.0.0.1:8000}
+      RUN_SEED: "0"
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - uploads:/app/src/static/assets/images/uploads
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import sys, urllib.request; opener = urllib.request.build_opener(urllib.request.ProxyHandler({})); resp = opener.open('http://127.0.0.1:8000/api/v1/health', timeout=3); sys.exit(0 if resp.status == 200 else 1)",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    networks:
+      - corpus_net
+
+  # ============================================================================
+  # НЕЗАЛЕЖНИЙ ФІНТЕХ-СЕРВІС · CORPUS BANK (своя БД bank_db, порт 8001/5434)
+  # ============================================================================
+  bank-db:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: bank_db
+      POSTGRES_USER: ${BANK_POSTGRES_USER:-bank_admin}
+      POSTGRES_PASSWORD: ${BANK_POSTGRES_PASSWORD:-bank_dev_super}
+    ports:
+      - "127.0.0.1:${BANK_POSTGRES_HOST_PORT:-5434}:5432"
+    volumes:
+      - bank_pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+    networks:
+      - corpus_net
+
+  bank:
+    build:
+      context: .
+      dockerfile: bank_service/Dockerfile
+    image: corpus-bank-api:local
+    restart: unless-stopped
+    depends_on:
+      bank-db:
+        condition: service_healthy
+    environment:
+      BANK_DATABASE_URL: postgresql://${BANK_POSTGRES_USER:-bank_admin}:${BANK_POSTGRES_PASSWORD:-bank_dev_super}@bank-db:5432/bank_db
+      BANK_MERCHANT_KEY: ${BANK_MERCHANT_KEY:-cb_live_corpus_terrae_merchant_key_2026}
+      BANK_WEBHOOK_SECRET: ${BANK_WEBHOOK_SECRET:-cb_whsec_corpus_terrae_hmac_secret_2026}
+      STORE_WEBHOOK_URL: http://api:8000/api/v1/webhooks/corpus-bank
+      BANK_PUBLIC_URL: ${BANK_PUBLIC_URL:-http://127.0.0.1:8001}
+      STORE_PUBLIC_URL: ${STORE_PUBLIC_URL:-http://127.0.0.1:8000}
+      LOG_SQL: ${LOG_SQL:-1}
+    ports:
+      - "127.0.0.1:8001:8001"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import sys, urllib.request; opener = urllib.request.build_opener(urllib.request.ProxyHandler({})); resp = opener.open('http://127.0.0.1:8001/api/v1/health', timeout=3); sys.exit(0 if resp.status == 200 else 1)",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    networks:
+      - corpus_net
+
+volumes:
+  pgdata:
+  uploads:
+  bank_pgdata:
+
+networks:
+  corpus_net:
+    driver: bridge
