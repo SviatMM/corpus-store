@@ -1,0 +1,102 @@
+"""HTTP-маршрути Студії каталогу (PIM): колекції, чернетки, SKU, фото й медіа."""
+
+from fastapi import APIRouter
+
+from routers.deps import AdminUser, CatalogUser
+from schemas.catalog_studio import (
+    MediaUploadRequest,
+    PublishCollectionRequest,
+    StudioCollectionCreate,
+    StudioCollectionUpdate,
+    StudioImageCreate,
+    StudioProductCreate,
+    StudioProductUpdate,
+    StudioVariantCreate,
+)
+from services import studio_service
+
+router = APIRouter(prefix="/api/v1/studio", tags=["studio"])
+
+
+@router.get("/overview")
+def get_studio_overview_route(_user: CatalogUser) -> dict:
+    """Повернути повний зріз Студії каталогу всіх статусів (мерчендайзер/адмін)."""
+    return studio_service.get_studio_overview()
+
+
+@router.post("/collections", status_code=201)
+def create_collection_route(
+    body: StudioCollectionCreate,
+    user: CatalogUser,
+) -> dict:
+    """Створити нову колекцію в чернетці (status='draft')."""
+    return studio_service.create_collection(user, body)
+
+
+@router.patch("/collections/{collection_id}")
+def update_collection_route(
+    collection_id: int,
+    body: StudioCollectionUpdate,
+    user: CatalogUser,
+) -> dict:
+    """Оновити метадані, статус і склад моделей колекції з RBAC-контролем."""
+    return studio_service.update_collection(collection_id, user, body)
+
+
+@router.post("/collections/{collection_id}/publish")
+def publish_collection_route(
+    collection_id: int,
+    user: AdminUser,
+    body: PublishCollectionRequest | None = None,
+) -> dict:
+    """Атомарно опублікувати колекцію й чернетки моделей (лише адміністратор)."""
+    req = body or PublishCollectionRequest()
+    return studio_service.publish_collection(collection_id, user, req)
+
+
+@router.post("/products", status_code=201)
+def create_product_route(
+    body: StudioProductCreate,
+    user: CatalogUser,
+) -> dict:
+    """Створити нову модель у чернетці з SKU-варіантами, 0-залишками й фото."""
+    return studio_service.create_product(user, body)
+
+
+@router.patch("/products/{product_id}")
+def update_product_route(
+    product_id: int,
+    body: StudioProductUpdate,
+    user: CatalogUser,
+) -> dict:
+    """Оновити атрибути, PIM-статус і прив'язки колекцій існуючої моделі."""
+    return studio_service.update_product(product_id, user, body)
+
+
+@router.post("/products/{product_id}/variants", status_code=201)
+def add_product_variant_route(
+    product_id: int,
+    body: StudioVariantCreate,
+    _user: CatalogUser,
+) -> dict:
+    """Додати новий SKU-варіант до моделі та створити 0-залишки по всіх локаціях."""
+    return studio_service.add_product_variant(product_id, body)
+
+
+@router.post("/products/{product_id}/images", status_code=201)
+def add_product_image_route(
+    product_id: int,
+    body: StudioImageCreate,
+    _user: CatalogUser,
+) -> dict:
+    """Прикріпити зображення до моделі та оновити primary-фото за потреби."""
+    return studio_service.add_product_image(product_id, body)
+
+
+@router.post("/media/upload", status_code=201)
+def upload_media_route(
+    body: MediaUploadRequest,
+    _user: CatalogUser,
+) -> dict:
+    """Завантажити PNG/JPEG/WebP зображення у base64 з перевіркою magic bytes."""
+    return studio_service.upload_media(body)

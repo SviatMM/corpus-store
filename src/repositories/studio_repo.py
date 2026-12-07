@@ -1,0 +1,993 @@
+"""Репозиторій Студії каталогу (PIM): колекції, чернетки, SKU, фото й публікація."""
+
+from decimal import Decimal
+
+import psycopg
+
+from core.exceptions import ConflictError, ForbiddenError, NotFoundError, StoreError
+from db.connection import get_connection, money_float, write_outbox
+from schemas.catalog_studio import (
+    StudioCollectionCreate,
+    StudioCollectionUpdate,
+    StudioImageCreate,
+    StudioProductCreate,
+    StudioProductUpdate,
+    StudioVariantCreate,
+)
+
+
+def _format_collection_row(row: dict, linked_products: list[dict]) -> dict:
+    """Відформатувати рядок колекції для Студії каталогу з переліком моделей."""
+    product_ids = [item["id"] for item in linked_products]
+    product_slugs = [item["slug"] for item in linked_products]
+    published_count = sum(
+        1
+        for item in linked_products
+        if item["status"] == "published" and item["is_active"]
+    )
+    return {
+        "id": row["id"],
+        "code": row["code"],
+        "slug": row["slug"],
+        "title": row["title"],
+        "subtitle": row["subtitle"],
+        "season": row["season"],
+        "description": row["description"],
+        "cover_image_url": row["cover_image_url"],
+        "status": row["status"],
+        "release_at": row["release_at"].isoformat() if row["release_at"] else None,
+        "sort_order": row["sort_order"],
+        "created_by_user_id": row["created_by_user_id"],
+        "created_at": row["created_at"].isoformat() if row["created_at"] else None,
+        "product_ids": product_ids,
+        "product_slugs": product_slugs,
+        "product_count": len(product_ids),
+        "published_product_count": published_count,
+    }
+
+
+def _load_collection_by_id(cur, collection_id: int) -> dict:
+    """Завантажити повну картку однієї колекції зі зв'язаними моделями."""
+    # 1. Завантажуємо заголовок колекції за ідентифікатором
+    cur.execute(
+        """
+        SELECT id, code, slug, title, subtitle, season, description,
+               cover_image_url, status, release_at, sort_order,
+               created_by_user_id, created_at
+        FROM collections
+        WHERE id = %s
+        """,
+        (collection_id,),
+    )
+    row = cur.fetchone()
+    if row is None:
+        raise NotFoundError("Колекцію не знайдено")
+
+    # 2. Завантажуємо прив'язані моделі в порядку sort_order і повертаємо JSON
+    cur.execute(
+        """
+        SELECT p.id, p.slug, p.status, p.is_active
+        FROM collection_products cp
+        JOIN products p ON p.id = cp.product_id
+        WHERE cp.collection_id = %s
+        ORDER BY cp.sort_order, cp.product_id
+        """,
+        (collection_id,),
+    )
+    return _format_collection_row(row, cur.fetchall())
+
+
+def _attach_studio_product_relations(cur, products: list[dict]) -> list[dict]:
+    """Пакетно приєднати SKU з залишками, фото та всі колекції без N+1."""
+    if not products:
+        return []
+
+    # 1. Індексуємо моделі за id для O(1) прив'язки пов'язаних таблиць
+    by_prod: dict[int, dict] = {}
+    for prod in products:
+        prod["variants"] = []
+        prod["images"] = []
+        prod["primary_image"] = None
+        prod["collections"] = []
+        prod["collection_ids"] = []
+        by_prod[prod["id"]] = prod
+    product_ids = list(by_prod.keys())
+
+    # 2. Завантажуємо всі SKU-варіанти одним запитом і додаємо агрегований inventory
+    cur.execute(
+        """
+        SELECT id, product_id, sku, size, color, weight_grams, price
+        FROM product_variants
+        WHERE product_id = ANY(%s)
+        ORDER BY id
+        """,
+        (product_ids,),
+    )
+    by_var: dict[int, dict] = {}
+    for var in cur.fetchall():
+        var["price"] = money_float(var["price"])
+        var["total_stock_qty"] = 0
+        var["total_available_qty"] = 0
+        var["warehouse_available_qty"] = 0
+        by_var[var["id"]] = var
+        by_prod[var["product_id"]]["variants"].append(var)
+
+    if by_var:
+        cur.execute(
+            """
+            SELECT inv.variant_id,
+                   COALESCE(SUM(inv.stock_qty), 0) AS total_stock_qty,
+                   COALESCE(
+                       SUM(GREATEST(0, inv.stock_qty - inv.reserved_qty)), 0
+                   ) AS total_available_qty,
+                   COALESCE(
+                       SUM(
+                           CASE
+                               WHEN l.location_type = 'warehouse'
+                               THEN GREATEST(0, inv.stock_qty - inv.reserved_qty)
+                               ELSE 0
+                           END
+                       ),
+                       0
+                   ) AS warehouse_available_qty
+            FROM inventory inv
+            JOIN locations l ON l.id = inv.location_id AND l.is_active = TRUE
+            WHERE inv.variant_id = ANY(%s)
+            GROUP BY inv.variant_id
+            """,
+            (list(by_var.keys()),),
+        )
+        for inv_row in cur.fetchall():
+            var = by_var[inv_row["variant_id"]]
+            var["total_stock_qty"] = int(inv_row["total_stock_qty"])
+            var["total_available_qty"] = int(inv_row["total_available_qty"])
+            var["warehouse_available_qty"] = int(inv_row["warehouse_available_qty"])
+
+    # 3. Завантажуємо всі фото з product_images і визначаємо primary_image
+    cur.execute(
+        """
+        SELECT id, product_id, variant_id, url, sort_order, is_primary
+        FROM product_images
+        WHERE product_id = ANY(%s)
+        ORDER BY is_primary DESC, sort_order, id
+        """,
+        (product_ids,),
+    )
+    for img in cur.fetchall():
+        prod = by_prod[img["product_id"]]
+        prod["images"].append(img)
+        if prod["primary_image"] is None:
+            prod["primary_image"] = img["url"]
+
+    # 4. Пакетно завантажуємо всі колекції (включно з draft/in_review/archived)
+    cur.execute(
+        """
+        SELECT cp.product_id, c.id, c.code, c.slug, c.title, c.status
+        FROM collection_products cp
+        JOIN collections c ON c.id = cp.collection_id
+        WHERE cp.product_id = ANY(%s)
+        ORDER BY c.sort_order, c.id
+        """,
+        (product_ids,),
+    )
+    for link in cur.fetchall():
+        prod = by_prod[link["product_id"]]
+        prod["collections"].append(
+            {
+                "id": link["id"],
+                "code": link["code"],
+                "slug": link["slug"],
+                "title": link["title"],
+                "status": link["status"],
+            }
+        )
+        prod["collection_ids"].append(link["id"])
+
+    return products
+
+
+def _load_studio_product_by_id(cur, product_id: int) -> dict:
+    """Завантажити повну картку однієї моделі Студії за product_id."""
+    cur.execute(
+        """
+        SELECT p.id, p.category_id, p.slug, p.name, p.brand, p.description,
+               p.safety_cert, p.status, p.is_active, p.created_by_user_id,
+               c.name AS category,
+               COALESCE(pc.name, c.name) AS root_category
+        FROM products p
+        JOIN categories c ON c.id = p.category_id
+        LEFT JOIN categories pc ON pc.id = c.parent_id
+        WHERE p.id = %s
+        """,
+        (product_id,),
+    )
+    row = cur.fetchone()
+    if row is None:
+        raise NotFoundError("Товар не знайдено")
+    return _attach_studio_product_relations(cur, [row])[0]
+
+
+def get_studio_overview() -> dict:
+    """Завантажити повний PIM-зріз: усі колекції, товари, категорії та Lookbook."""
+    with get_connection() as conn, conn.cursor() as cur:
+        # 1. Завантажуємо всі колекції (включно з draft/in_review/archived) і зв'язки
+        cur.execute(
+            """
+            SELECT id, code, slug, title, subtitle, season, description,
+                   cover_image_url, status, release_at, sort_order,
+                   created_by_user_id, created_at
+            FROM collections
+            ORDER BY sort_order, id
+            """
+        )
+        col_rows = cur.fetchall()
+        col_links: dict[int, list[dict]] = {row["id"]: [] for row in col_rows}
+        if col_rows:
+            cur.execute(
+                """
+                SELECT cp.collection_id, p.id, p.slug, p.status, p.is_active
+                FROM collection_products cp
+                JOIN products p ON p.id = cp.product_id
+                WHERE cp.collection_id = ANY(%s)
+                ORDER BY cp.sort_order, cp.product_id
+                """,
+                (list(col_links.keys()),),
+            )
+            for link in cur.fetchall():
+                col_links[link["collection_id"]].append(link)
+        collections = [
+            _format_collection_row(row, col_links[row["id"]]) for row in col_rows
+        ]
+
+        # 2. Завантажуємо всі моделі всіх PIM-статусів із пакетним збагаченням
+        cur.execute(
+            """
+            SELECT p.id, p.category_id, p.slug, p.name, p.brand, p.description,
+                   p.safety_cert, p.status, p.is_active, p.created_by_user_id,
+                   c.name AS category,
+                   COALESCE(pc.name, c.name) AS root_category
+            FROM products p
+            JOIN categories c ON c.id = p.category_id
+            LEFT JOIN categories pc ON pc.id = c.parent_id
+            ORDER BY CASE p.status
+                WHEN 'draft' THEN 0
+                WHEN 'in_review' THEN 1
+                WHEN 'published' THEN 2
+                ELSE 3
+            END, p.id DESC
+            """
+        )
+        products = _attach_studio_product_relations(cur, cur.fetchall())
+
+        # 3. Завантажуємо категорії для селекторів створення й редагування моделей
+        cur.execute(
+            """
+            SELECT c.id, c.slug, c.name, c.parent_id, p.name AS parent_name
+            FROM categories c
+            LEFT JOIN categories p ON p.id = c.parent_id
+            ORDER BY COALESCE(c.parent_id, c.id), c.id
+            """
+        )
+        categories = cur.fetchall()
+
+        # 4. Завантажуємо всі образи Lookbook із product_ids та slug-ами без N+1
+        cur.execute(
+            """
+            SELECT lb.id, lb.collection_id,
+                   c.slug AS collection_slug,
+                   c.code AS collection_code,
+                   c.title AS collection_title,
+                   lb.code, lb.title, lb.subtitle, lb.image_url,
+                   lb.sort_order, lb.is_active
+            FROM lookbooks lb
+            JOIN collections c ON c.id = lb.collection_id
+            ORDER BY lb.sort_order, lb.id
+            """
+        )
+        lb_rows = cur.fetchall()
+        lb_products: dict[int, list[dict]] = {row["id"]: [] for row in lb_rows}
+        if lb_rows:
+            cur.execute(
+                """
+                SELECT lp.lookbook_id, p.id AS product_id, p.slug
+                FROM lookbook_products lp
+                JOIN products p ON p.id = lp.product_id
+                WHERE lp.lookbook_id = ANY(%s)
+                ORDER BY lp.sort_order, lp.product_id
+                """,
+                (list(lb_products.keys()),),
+            )
+            for link in cur.fetchall():
+                lb_products[link["lookbook_id"]].append(link)
+
+        lookbooks = [
+            {
+                "id": lb["id"],
+                "collection_id": lb["collection_id"],
+                "collection_slug": lb["collection_slug"],
+                "collection_code": lb["collection_code"],
+                "collection_title": lb["collection_title"],
+                "code": lb["code"],
+                "index": f"{lb['sort_order']:02d}",
+                "title": lb["title"],
+                "subtitle": lb["subtitle"],
+                "image_url": lb["image_url"],
+                "sort_order": lb["sort_order"],
+                "is_active": lb["is_active"],
+                "product_ids": [item["product_id"] for item in lb_products[lb["id"]]],
+                "slugs": [item["slug"] for item in lb_products[lb["id"]]],
+            }
+            for lb in lb_rows
+        ]
+
+        return {
+            "collections": collections,
+            "products": products,
+            "categories": categories,
+            "lookbooks": lookbooks,
+        }
+
+
+def create_collection(actor: dict, req: StudioCollectionCreate) -> dict:
+    """Створити нову колекцію в чернетці (status='draft') із прив'язкою автора."""
+    try:
+        with get_connection() as conn, conn.transaction(), conn.cursor() as cur:
+            # 1. Визначаємо наступний sort_order і зберігаємо колекцію в чернетці
+            cur.execute(
+                """
+                INSERT INTO collections (
+                    code, slug, title, subtitle, season, description,
+                    cover_image_url, status, release_at, sort_order,
+                    created_by_user_id
+                )
+                VALUES (
+                    %s, %s, %s, %s, %s, %s, %s, 'draft', %s,
+                    COALESCE((SELECT MAX(sort_order) FROM collections), 0) + 1,
+                    %s
+                )
+                RETURNING id
+                """,
+                (
+                    req.code,
+                    req.slug,
+                    req.title,
+                    req.subtitle.strip(),
+                    req.season.strip(),
+                    req.description.strip(),
+                    req.cover_image_url,
+                    req.release_at,
+                    actor["id"],
+                ),
+            )
+            col_id = cur.fetchone()["id"]
+
+            # 2. Повертаємо повну картку щойно створеної колекції
+            return _load_collection_by_id(cur, col_id)
+    except psycopg.errors.UniqueViolation as err:
+        raise ConflictError("Колекція з таким кодом або slug уже існує") from err
+
+
+def update_collection(
+    collection_id: int,
+    actor: dict,
+    req: StudioCollectionUpdate,
+) -> dict:
+    """Оновити метадані, статус і склад моделей колекції з RBAC-контролем."""
+    is_admin = actor.get("role") == "admin"
+
+    # 1. Перевіряємо RBAC до відкриття транзакції для заборонених цільових статусів
+    if not is_admin and req.status in ("published", "archived"):
+        raise ForbiddenError(
+            "Публікувати або архівувати колекції може лише адміністратор"
+        )
+
+    with get_connection() as conn, conn.transaction(), conn.cursor() as cur:
+        # 2. Блокуємо рядок колекції FOR UPDATE і перевіряємо захист від виходу з live
+        cur.execute(
+            """
+            SELECT id, title, subtitle, season, description,
+                   cover_image_url, status, release_at
+            FROM collections
+            WHERE id = %s
+            FOR UPDATE
+            """,
+            (collection_id,),
+        )
+        existing = cur.fetchone()
+        if existing is None:
+            raise NotFoundError("Колекцію не знайдено")
+
+        if (
+            not is_admin
+            and existing["status"] in ("published", "archived")
+            and req.status is not None
+            and req.status != existing["status"]
+        ):
+            raise ForbiddenError(
+                "Змінювати статус опублікованої або архівної колекції "
+                "може лише адміністратор"
+            )
+
+        # 3. Обчислюємо нові значення й оновлюємо заголовок колекції
+        new_title = req.title if req.title is not None else existing["title"]
+        new_subtitle = (
+            req.subtitle.strip() if req.subtitle is not None else existing["subtitle"]
+        )
+        new_season = (
+            req.season.strip() if req.season is not None else existing["season"]
+        )
+        new_description = (
+            req.description.strip()
+            if req.description is not None
+            else existing["description"]
+        )
+        new_cover = (
+            req.cover_image_url
+            if "cover_image_url" in req.model_fields_set
+            else existing["cover_image_url"]
+        )
+        new_status = req.status if req.status is not None else existing["status"]
+
+        cur.execute(
+            """
+            UPDATE collections
+            SET title = %s,
+                subtitle = %s,
+                season = %s,
+                description = %s,
+                cover_image_url = %s,
+                status = %s,
+                release_at = CASE
+                    WHEN %s = 'published' THEN COALESCE(release_at, now())
+                    ELSE release_at
+                END
+            WHERE id = %s
+            """,
+            (
+                new_title,
+                new_subtitle,
+                new_season,
+                new_description,
+                new_cover,
+                new_status,
+                new_status,
+                collection_id,
+            ),
+        )
+
+        # 4. Якщо передано product_ids — атомарно замінюємо склад collection_products
+        if req.product_ids is not None:
+            if req.product_ids:
+                cur.execute(
+                    "SELECT id FROM products WHERE id = ANY(%s)",
+                    (req.product_ids,),
+                )
+                found_ids = {row["id"] for row in cur.fetchall()}
+                if len(found_ids) != len(req.product_ids):
+                    raise NotFoundError("Один або кілька обраних товарів не знайдено")
+
+            cur.execute(
+                """
+                SELECT product_id, is_featured
+                FROM collection_products
+                WHERE collection_id = %s
+                """,
+                (collection_id,),
+            )
+            featured_by_pid = {
+                row["product_id"]: bool(row["is_featured"]) for row in cur.fetchall()
+            }
+
+            cur.execute(
+                "DELETE FROM collection_products WHERE collection_id = %s",
+                (collection_id,),
+            )
+            for idx, pid in enumerate(req.product_ids, start=1):
+                cur.execute(
+                    """
+                    INSERT INTO collection_products (
+                        collection_id, product_id, sort_order, is_featured
+                    )
+                    VALUES (%s, %s, %s, %s)
+                    """,
+                    (collection_id, pid, idx, featured_by_pid.get(pid, False)),
+                )
+
+        # 5. Повертаємо свіжу картку оновленої колекції
+        return _load_collection_by_id(cur, collection_id)
+
+
+def publish_collection(
+    collection_id: int,
+    actor: dict,
+    *,
+    publish_products: bool = True,
+) -> tuple[dict, int]:
+    """Атомарно опублікувати колекцію й чернеткові моделі та записати outbox-подію."""
+    with get_connection() as conn, conn.transaction(), conn.cursor() as cur:
+        # 1. Блокуємо колекцію FOR UPDATE та перевіряємо наявність зв'язаних товарів
+        cur.execute(
+            """
+            SELECT id, code, slug, title, status
+            FROM collections
+            WHERE id = %s
+            FOR UPDATE
+            """,
+            (collection_id,),
+        )
+        col = cur.fetchone()
+        if col is None:
+            raise NotFoundError("Колекцію не знайдено")
+
+        cur.execute(
+            """
+            SELECT p.id, p.slug, p.name, p.status, p.is_active
+            FROM collection_products cp
+            JOIN products p ON p.id = cp.product_id
+            WHERE cp.collection_id = %s
+            ORDER BY p.id
+            FOR UPDATE OF p
+            """,
+            (collection_id,),
+        )
+        linked_products = cur.fetchall()
+        if not linked_products:
+            raise StoreError(
+                "Неможливо опублікувати порожню колекцію: додайте хоча б одну модель"
+            )
+
+        # 2. Перевіряємо готовність кожної моделі до публікації (>= 1 SKU та >= 1 фото)
+        published_count = 0
+        if publish_products:
+            to_publish = [
+                prod
+                for prod in linked_products
+                if prod["status"] in ("draft", "in_review")
+            ]
+            if to_publish:
+                target_ids = [prod["id"] for prod in to_publish]
+                cur.execute(
+                    """
+                    SELECT product_id, COUNT(*) AS cnt
+                    FROM product_variants
+                    WHERE product_id = ANY(%s)
+                    GROUP BY product_id
+                    """,
+                    (target_ids,),
+                )
+                var_counts = {
+                    row["product_id"]: int(row["cnt"]) for row in cur.fetchall()
+                }
+
+                cur.execute(
+                    """
+                    SELECT product_id, COUNT(*) AS cnt
+                    FROM product_images
+                    WHERE product_id = ANY(%s)
+                    GROUP BY product_id
+                    """,
+                    (target_ids,),
+                )
+                img_counts = {
+                    row["product_id"]: int(row["cnt"]) for row in cur.fetchall()
+                }
+
+                missing_variants = [
+                    prod["name"]
+                    for prod in to_publish
+                    if var_counts.get(prod["id"], 0) < 1
+                ]
+                if missing_variants:
+                    joined = ", ".join(f"«{name}»" for name in missing_variants)
+                    raise StoreError(
+                        "Неможливо опублікувати колекцію: "
+                        f"відсутні SKU-варіанти для {joined}"
+                    )
+
+                missing_images = [
+                    prod["name"]
+                    for prod in to_publish
+                    if img_counts.get(prod["id"], 0) < 1
+                ]
+                if missing_images:
+                    joined = ", ".join(f"«{name}»" for name in missing_images)
+                    raise StoreError(
+                        "Неможливо опублікувати колекцію: "
+                        f"відсутні зображення для {joined}"
+                    )
+
+                # 3. Переводимо готові моделі draft/in_review у published
+                cur.execute(
+                    """
+                    UPDATE products
+                    SET status = 'published', is_active = TRUE
+                    WHERE id = ANY(%s)
+                    """,
+                    (target_ids,),
+                )
+                published_count = len(target_ids)
+
+        # 4. Переводимо колекцію в published і публікуємо подію у Transactional Outbox
+        cur.execute(
+            """
+            UPDATE collections
+            SET status = 'published',
+                release_at = COALESCE(release_at, now())
+            WHERE id = %s
+            """,
+            (collection_id,),
+        )
+        write_outbox(
+            cur,
+            "collection",
+            collection_id,
+            "collection.published",
+            {
+                "collection_id": collection_id,
+                "code": col["code"],
+                "slug": col["slug"],
+                "title": col["title"],
+                "published_products_count": published_count,
+                "actor_user_id": actor["id"],
+            },
+        )
+
+        # 5. Повертаємо оновлену колекцію та кількість опублікованих товарів
+        return _load_collection_by_id(cur, collection_id), published_count
+
+
+def create_product(actor: dict, req: StudioProductCreate) -> dict:
+    """Створити модель у чернетці, SKU, нульовий inventory по всіх локаціях і фото."""
+    # 1. Перевіряємо відсутність дублікатів SKU у межах одного запиту
+    skus = [var.sku for var in req.variants]
+    if len(set(skus)) != len(skus):
+        raise ConflictError("У списку варіантів є дублікати SKU")
+
+    try:
+        with get_connection() as conn, conn.transaction(), conn.cursor() as cur:
+            # 2. Перевіряємо існування категорії та вказаних колекцій
+            cur.execute(
+                "SELECT id FROM categories WHERE id = %s",
+                (req.category_id,),
+            )
+            if cur.fetchone() is None:
+                raise NotFoundError("Обрану категорію не знайдено")
+
+            if req.collection_ids:
+                cur.execute(
+                    "SELECT id FROM collections WHERE id = ANY(%s)",
+                    (req.collection_ids,),
+                )
+                found_cols = {row["id"] for row in cur.fetchall()}
+                if len(found_cols) != len(req.collection_ids):
+                    raise NotFoundError("Одну або кілька обраних колекцій не знайдено")
+
+            # 3. Створюємо модель у статусі draft із прив'язкою автора
+            cur.execute(
+                """
+                INSERT INTO products (
+                    category_id, slug, name, brand, description,
+                    safety_cert, status, created_by_user_id, is_active
+                )
+                VALUES (%s, %s, %s, %s, %s, %s, 'draft', %s, TRUE)
+                RETURNING id
+                """,
+                (
+                    req.category_id,
+                    req.slug,
+                    req.name,
+                    req.brand,
+                    req.description.strip(),
+                    (req.safety_cert or "").strip() or None,
+                    actor["id"],
+                ),
+            )
+            product_id = cur.fetchone()["id"]
+
+            # 4. Додаємо SKU-варіанти й ініціалізуємо 0-залишки для всіх локацій
+            for var in req.variants:
+                unit_price = Decimal(str(var.price)).quantize(Decimal("0.01"))
+                cur.execute(
+                    """
+                    INSERT INTO product_variants (
+                        product_id, sku, size, color, weight_grams, price
+                    )
+                    VALUES (%s, %s, %s, %s, %s, %s)
+                    RETURNING id
+                    """,
+                    (
+                        product_id,
+                        var.sku,
+                        var.size,
+                        var.color,
+                        var.weight_grams,
+                        unit_price,
+                    ),
+                )
+                variant_id = cur.fetchone()["id"]
+                cur.execute(
+                    """
+                    INSERT INTO inventory (
+                        location_id, variant_id, stock_qty, reserved_qty
+                    )
+                    SELECT id, %s, 0, 0 FROM locations
+                    ON CONFLICT (location_id, variant_id) DO NOTHING
+                    """,
+                    (variant_id,),
+                )
+
+            # 5. Прив'язуємо модель до колекцій та зберігаємо головне фото
+            for col_id in req.collection_ids:
+                cur.execute(
+                    """
+                    INSERT INTO collection_products (
+                        collection_id, product_id, sort_order, is_featured
+                    )
+                    VALUES (
+                        %s,
+                        %s,
+                        COALESCE(
+                            (
+                                SELECT MAX(sort_order)
+                                FROM collection_products
+                                WHERE collection_id = %s
+                            ),
+                            0
+                        ) + 1,
+                        FALSE
+                    )
+                    ON CONFLICT (collection_id, product_id) DO NOTHING
+                    """,
+                    (col_id, product_id, col_id),
+                )
+
+            if req.image_url:
+                cur.execute(
+                    """
+                    INSERT INTO product_images (
+                        product_id, variant_id, url, sort_order, is_primary
+                    )
+                    VALUES (%s, NULL, %s, 0, TRUE)
+                    """,
+                    (product_id, req.image_url),
+                )
+
+            # 6. Повертаємо повну картку нової моделі для Студії каталогу
+            return _load_studio_product_by_id(cur, product_id)
+    except psycopg.errors.UniqueViolation as err:
+        raise ConflictError("Товар із таким slug або SKU уже існує") from err
+
+
+def update_product(
+    product_id: int,
+    actor: dict,
+    req: StudioProductUpdate,
+) -> dict:
+    """Оновити поля, PIM-статус і колекції моделі з RBAC та валідацією публікації."""
+    is_admin = actor.get("role") == "admin"
+
+    # 1. Блокуємо переведення товару в published або archived для не-адміністраторів
+    if not is_admin and req.status in ("published", "archived"):
+        raise ForbiddenError(
+            "Публікувати або архівувати товари може лише адміністратор"
+        )
+
+    with get_connection() as conn, conn.transaction(), conn.cursor() as cur:
+        # 2. Блокуємо модель FOR UPDATE і перевіряємо захист від зміни live-статусу
+        cur.execute(
+            """
+            SELECT id, category_id, name, description, safety_cert, status
+            FROM products
+            WHERE id = %s
+            FOR UPDATE
+            """,
+            (product_id,),
+        )
+        existing = cur.fetchone()
+        if existing is None:
+            raise NotFoundError("Товар не знайдено")
+
+        if (
+            not is_admin
+            and existing["status"] in ("published", "archived")
+            and req.status is not None
+            and req.status != existing["status"]
+        ):
+            raise ForbiddenError(
+                "Змінювати статус опублікованого або архівного товару "
+                "може лише адміністратор"
+            )
+
+        # 3. Перевіряємо категорію й вимоги публікації (>= 1 SKU та >= 1 фото)
+        if req.category_id is not None:
+            cur.execute(
+                "SELECT id FROM categories WHERE id = %s",
+                (req.category_id,),
+            )
+            if cur.fetchone() is None:
+                raise NotFoundError("Обрану категорію не знайдено")
+
+        new_name = req.name if req.name is not None else existing["name"]
+        new_status = req.status if req.status is not None else existing["status"]
+        if req.status == "published":
+            cur.execute(
+                "SELECT COUNT(*) AS cnt FROM product_variants WHERE product_id = %s",
+                (product_id,),
+            )
+            if cur.fetchone()["cnt"] < 1:
+                raise StoreError(
+                    f"Неможливо опублікувати «{new_name}»: "
+                    "додайте щонайменше один SKU-варіант"
+                )
+            cur.execute(
+                "SELECT COUNT(*) AS cnt FROM product_images WHERE product_id = %s",
+                (product_id,),
+            )
+            if cur.fetchone()["cnt"] < 1:
+                raise StoreError(
+                    f"Неможливо опублікувати «{new_name}»: "
+                    "додайте щонайменше одне зображення"
+                )
+
+        # 4. Оновлюємо атрибути товару та синхронізуємо зв'язки з колекціями
+        new_cat_id = (
+            req.category_id if req.category_id is not None else existing["category_id"]
+        )
+        new_desc = (
+            req.description.strip()
+            if req.description is not None
+            else existing["description"]
+        )
+        if "safety_cert" in req.model_fields_set:
+            new_cert = (req.safety_cert or "").strip() or None
+        else:
+            new_cert = existing["safety_cert"]
+
+        cur.execute(
+            """
+            UPDATE products
+            SET category_id = %s,
+                name = %s,
+                description = %s,
+                safety_cert = %s,
+                status = %s
+            WHERE id = %s
+            """,
+            (new_cat_id, new_name, new_desc, new_cert, new_status, product_id),
+        )
+
+        if req.collection_ids is not None:
+            if req.collection_ids:
+                cur.execute(
+                    "SELECT id FROM collections WHERE id = ANY(%s)",
+                    (req.collection_ids,),
+                )
+                found_cols = {row["id"] for row in cur.fetchall()}
+                if len(found_cols) != len(req.collection_ids):
+                    raise NotFoundError("Одну або кілька обраних колекцій не знайдено")
+
+                cur.execute(
+                    """
+                    DELETE FROM collection_products
+                    WHERE product_id = %s AND NOT (collection_id = ANY(%s))
+                    """,
+                    (product_id, req.collection_ids),
+                )
+                for col_id in req.collection_ids:
+                    cur.execute(
+                        """
+                        INSERT INTO collection_products (
+                            collection_id, product_id, sort_order, is_featured
+                        )
+                        VALUES (
+                            %s,
+                            %s,
+                            COALESCE(
+                                (
+                                    SELECT MAX(sort_order)
+                                    FROM collection_products
+                                    WHERE collection_id = %s
+                                ),
+                                0
+                            ) + 1,
+                            FALSE
+                        )
+                        ON CONFLICT (collection_id, product_id) DO NOTHING
+                        """,
+                        (col_id, product_id, col_id),
+                    )
+            else:
+                cur.execute(
+                    "DELETE FROM collection_products WHERE product_id = %s",
+                    (product_id,),
+                )
+
+        # 5. Повертаємо свіжу картку оновленої моделі
+        return _load_studio_product_by_id(cur, product_id)
+
+
+def add_product_variant(product_id: int, req: StudioVariantCreate) -> dict:
+    """Додати новий SKU-варіант до моделі та створити 0-залишки по всіх локаціях."""
+    try:
+        with get_connection() as conn, conn.transaction(), conn.cursor() as cur:
+            # 1. Перевіряємо існування батьківської моделі
+            cur.execute("SELECT id FROM products WHERE id = %s", (product_id,))
+            if cur.fetchone() is None:
+                raise NotFoundError("Товар не знайдено")
+
+            # 2. Зберігаємо SKU-варіант та ініціалізуємо inventory по всіх локаціях
+            unit_price = Decimal(str(req.price)).quantize(Decimal("0.01"))
+            cur.execute(
+                """
+                INSERT INTO product_variants (
+                    product_id, sku, size, color, weight_grams, price
+                )
+                VALUES (%s, %s, %s, %s, %s, %s)
+                RETURNING id, product_id, sku, size, color, weight_grams, price
+                """,
+                (
+                    product_id,
+                    req.sku,
+                    req.size,
+                    req.color,
+                    req.weight_grams,
+                    unit_price,
+                ),
+            )
+            variant = cur.fetchone()
+
+            cur.execute(
+                """
+                INSERT INTO inventory (location_id, variant_id, stock_qty, reserved_qty)
+                SELECT id, %s, 0, 0 FROM locations
+                ON CONFLICT (location_id, variant_id) DO NOTHING
+                """,
+                (variant["id"],),
+            )
+
+            # 3. Форматуємо створений SKU і повертаємо його клієнту
+            variant["price"] = money_float(variant["price"])
+            variant["total_stock_qty"] = 0
+            variant["total_available_qty"] = 0
+            variant["warehouse_available_qty"] = 0
+            return variant
+    except psycopg.errors.UniqueViolation as err:
+        raise ConflictError("SKU-варіант із таким кодом уже існує") from err
+
+
+def add_product_image(product_id: int, req: StudioImageCreate) -> dict:
+    """Додати фото до моделі; при is_primary=True зняти прапорець із попередніх."""
+    with get_connection() as conn, conn.transaction(), conn.cursor() as cur:
+        # 1. Перевіряємо існування моделі в таблиці products
+        cur.execute("SELECT id FROM products WHERE id = %s", (product_id,))
+        if cur.fetchone() is None:
+            raise NotFoundError("Товар не знайдено")
+
+        # 2. Якщо фото головне — знімаємо is_primary з усіх наявних фото цієї моделі
+        if req.is_primary:
+            cur.execute(
+                "UPDATE product_images SET is_primary = FALSE WHERE product_id = %s",
+                (product_id,),
+            )
+
+        # 3. Зберігаємо нове зображення з наступним sort_order і повертаємо запис
+        cur.execute(
+            """
+            INSERT INTO product_images (
+                product_id, variant_id, url, sort_order, is_primary
+            )
+            VALUES (
+                %s,
+                NULL,
+                %s,
+                COALESCE(
+                    (SELECT MAX(sort_order) FROM product_images WHERE product_id = %s),
+                    -1
+                ) + 1,
+                %s
+            )
+            RETURNING id, product_id, variant_id, url, sort_order, is_primary
+            """,
+            (product_id, req.url, product_id, req.is_primary),
+        )
+        return cur.fetchone()

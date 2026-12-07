@@ -1,0 +1,43 @@
+"""HTTP-маршрути кошика покупця з перевіркою залишків, промокодів і доставки."""
+
+from fastapi import APIRouter
+
+from routers.deps import CurrentUser
+from schemas.cart import CartItemRequest
+from services import cart_service
+
+router = APIRouter(prefix="/api/v1/cart", tags=["cart"])
+
+
+@router.get("")
+def get_cart_route(
+    user: CurrentUser,
+    promo_code: str = "",
+    fulfillment_type: str = "delivery",
+    pickup_location_id: int | None = None,
+) -> dict:
+    """Завантажити кошик із залишками обраної локації, промокодом і доставкою."""
+    return cart_service.get_cart_snapshot(
+        user["id"],
+        promo_code=promo_code,
+        fulfillment_type=fulfillment_type,
+        pickup_location_id=pickup_location_id,
+    )
+
+
+@router.post("/items")
+def update_cart_item_route(body: CartItemRequest, user: CurrentUser) -> dict:
+    """Додати або оновити SKU-варіант у кошику (mode: set або add)."""
+    return cart_service.update_cart_item(
+        user["id"],
+        body.variant_id,
+        body.quantity,
+        location_id=body.location_id,
+        mode=body.mode,
+    )
+
+
+@router.delete("/items/{variant_id}")
+def delete_cart_item_route(variant_id: int, user: CurrentUser) -> dict:
+    """Видалити конкретний SKU-варіант із кошика користувача."""
+    return cart_service.delete_cart_item(user["id"], variant_id)
