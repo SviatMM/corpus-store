@@ -190,9 +190,13 @@ export const api = {
     });
   },
 
-  // --- Locations, Collections, Lookbooks & Catalog ---
+  // --- Locations, Categories, Collections, Lookbooks & Catalog ---
   getLocations() {
     return request("/api/v1/locations");
+  },
+
+  getCategories() {
+    return request("/api/v1/categories");
   },
 
   getCollections() {
@@ -203,15 +207,83 @@ export const api = {
     return request("/api/v1/lookbooks");
   },
 
-  getProducts({ q = "", category = "Усі", collection = "" } = {}) {
+  getProducts(paramsObj = {}, { signal } = {}) {
+    const {
+      q = "",
+      category = "Усі",
+      collection = "",
+      size = "",
+      color = "",
+      min_price = "",
+      max_price = "",
+      in_stock = false,
+      location_id = "",
+      sort = "default",
+      page = null,
+      limit = null,
+    } = paramsObj || {};
+
     const params = new URLSearchParams();
-    if (q) params.set("q", q);
-    if (category) params.set("category", category);
-    if (collection && collection !== "Усі") params.set("collection", collection);
-    return request(`/api/v1/products?${params.toString()}`);
+    if (q) params.set("q", String(q));
+    if (category) params.set("category", String(category));
+    if (collection && collection !== "Усі") params.set("collection", String(collection));
+    if (size) params.set("size", String(size));
+    if (color) params.set("color", String(color));
+    if (min_price !== "" && min_price !== null && min_price !== undefined) {
+      params.set("min_price", String(min_price));
+    }
+    if (max_price !== "" && max_price !== null && max_price !== undefined) {
+      params.set("max_price", String(max_price));
+    }
+    if (in_stock) params.set("in_stock", "true");
+    if (location_id !== "" && location_id !== null && location_id !== undefined) {
+      params.set("location_id", String(location_id));
+    }
+    if (sort) params.set("sort", String(sort));
+    if (page !== null && page !== undefined && Number(page) > 0) {
+      params.set("page", String(page));
+    }
+    if (limit !== null && limit !== undefined && Number(limit) > 0) {
+      params.set("limit", String(limit));
+    }
+
+    return request(`/api/v1/products?${params.toString()}`, {
+      signal: signal || paramsObj?.signal,
+    });
+  },
+
+  getProductDetail(slug) {
+    return request(`/api/v1/products/${encodeURIComponent(slug)}`);
+  },
+
+  // --- Wishlist ---
+  getWishlist() {
+    return request("/api/v1/wishlist", { auth: true });
+  },
+
+  addWishlist(productId) {
+    return request(`/api/v1/wishlist/${encodeURIComponent(productId)}`, {
+      method: "POST",
+      auth: true,
+    });
+  },
+
+  removeWishlist(productId) {
+    return request(`/api/v1/wishlist/${encodeURIComponent(productId)}`, {
+      method: "DELETE",
+      auth: true,
+    });
   },
 
   // --- Cart ---
+  validatePromo(code, subtotal) {
+    return request("/api/v1/cart/validate-promo", {
+      method: "POST",
+      auth: Boolean(state.accessToken),
+      body: { code, subtotal },
+    });
+  },
+
   getCart({ promoCode = "", fulfillmentType = "delivery", pickupLocationId = null } = {}) {
     const params = new URLSearchParams();
     if (promoCode) params.set("promo_code", promoCode);
@@ -336,6 +408,13 @@ export const api = {
     });
   },
 
+  repeatOrder(orderId) {
+    return request(`/api/v1/orders/${encodeURIComponent(orderId)}/repeat`, {
+      method: "POST",
+      auth: true,
+    });
+  },
+
   // --- RBAC Staff / Admin Endpoints (ALL require auth: true) ---
   getSupply() {
     return request("/api/v1/supply", { auth: true });
@@ -411,6 +490,49 @@ export const api = {
     });
   },
 
+  getAdminPromos() {
+    return request("/api/v1/admin/promos", { auth: true });
+  },
+
+  createAdminPromo(payload) {
+    return request("/api/v1/admin/promos", {
+      method: "POST",
+      auth: true,
+      body: payload,
+    });
+  },
+
+  updateAdminPromo(promoId, payload) {
+    return request(`/api/v1/admin/promos/${encodeURIComponent(promoId)}`, {
+      method: "PATCH",
+      auth: true,
+      body: payload,
+    });
+  },
+
+  getAdminReconciliation() {
+    return request("/api/v1/admin/reconciliation", { auth: true });
+  },
+
+  retryReconciliationRefund(eventId) {
+    return request(
+      `/api/v1/admin/reconciliation/${encodeURIComponent(eventId)}/retry-refund`,
+      {
+        method: "POST",
+        auth: true,
+      },
+    );
+  },
+
+  getAdminAnalytics(locationId = null) {
+    const params = new URLSearchParams();
+    if (locationId !== null && locationId !== undefined && locationId !== "") {
+      params.set("location_id", String(locationId));
+    }
+    const qs = params.toString();
+    return request(`/api/v1/admin/analytics${qs ? `?${qs}` : ""}`, { auth: true });
+  },
+
   // --- Catalog Studio (PIM) Endpoints (merchandiser / admin, ALL auth: true) ---
   studioGetOverview() {
     return request("/api/v1/studio/overview", { auth: true });
@@ -477,6 +599,30 @@ export const api = {
       method: "POST",
       auth: true,
       body: { filename, content_type, data_base64 },
+    });
+  },
+
+  updateStudioVariant(variantId, payload) {
+    return request(`/api/v1/studio/variants/${encodeURIComponent(variantId)}`, {
+      method: "PATCH",
+      auth: true,
+      body: payload,
+    });
+  },
+
+  createStudioLookbook(payload) {
+    return request("/api/v1/studio/lookbooks", {
+      method: "POST",
+      auth: true,
+      body: payload,
+    });
+  },
+
+  updateStudioLookbook(lookbookId, payload) {
+    return request(`/api/v1/studio/lookbooks/${encodeURIComponent(lookbookId)}`, {
+      method: "PATCH",
+      auth: true,
+      body: payload,
     });
   },
 };

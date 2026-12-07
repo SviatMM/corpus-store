@@ -25,10 +25,13 @@ import {
   isAdminUser,
   isManagerUser,
   isMerchandiserUser,
+  isSafeHttpUrl,
   isStaffUser,
   isValidUaPhone,
   normalizeUaPhoneE164,
   ORDER_STATUS_META,
+  registerAuthResetListener,
+  resolveProductImage,
   saveAuthSession,
   showToast,
   state,
@@ -38,6 +41,71 @@ import { loadStudioOverview, renderStudioPanel } from "./studio.js";
 let actions = null;
 let confirmCancelOrderId = null;
 let confirmCancelTimer = null;
+let reservationTimer = null;
+
+export function stopReservationCountdown() {
+  if (reservationTimer !== null) {
+    window.clearInterval(reservationTimer);
+    reservationTimer = null;
+  }
+}
+
+registerAuthResetListener(() => {
+  stopReservationCountdown();
+});
+
+function formatRemainingMMSS(msRemaining) {
+  const totalSec = Math.max(0, Math.floor(msRemaining / 1000));
+  const mins = String(Math.floor(totalSec / 60)).padStart(2, "0");
+  const secs = String(totalSec % 60).padStart(2, "0");
+  return `${mins}:${secs}`;
+}
+
+function tickReservationCountdowns() {
+  const body = document.getElementById("account-drawer-body");
+  if (!body || state.activeOverlay !== "account" || state.activeAccountTab !== "orders") {
+    stopReservationCountdown();
+    return;
+  }
+  const nodes = body.querySelectorAll("[data-reserved-until]");
+  if (!nodes.length) {
+    stopReservationCountdown();
+    return;
+  }
+  let anyActive = false;
+  const now = Date.now();
+  nodes.forEach((node) => {
+    const deadlineMs = Date.parse(node.dataset.reservedUntil || "");
+    if (Number.isNaN(deadlineMs)) return;
+    const diff = deadlineMs - now;
+    if (diff > 0) {
+      node.textContent = `⏳ Резерв: ${formatRemainingMMSS(diff)}`;
+      node.classList.remove("reserve-countdown--expired");
+      anyActive = true;
+    } else {
+      node.textContent = "⏳ Резерв вичерпано";
+      node.classList.add("reserve-countdown--expired");
+    }
+  });
+  if (!anyActive) {
+    stopReservationCountdown();
+  }
+}
+
+function startReservationCountdownIfNeeded() {
+  stopReservationCountdown();
+  const body = document.getElementById("account-drawer-body");
+  if (!body) return;
+  const nodes = body.querySelectorAll("[data-reserved-until]");
+  if (!nodes.length) return;
+  tickReservationCountdowns();
+  const hasActive = Array.from(nodes).some(
+    (n) => !n.classList.contains("reserve-countdown--expired"),
+  );
+  if (hasActive) {
+    reservationTimer = window.setInterval(tickReservationCountdowns, 1000);
+  }
+}
 
 // Preserved across Login <-> Register tab switches
 const authDraft = {
@@ -56,11 +124,13 @@ export function initAccount(appActions) {
       const targetTab = btn.dataset.accountTab;
       if (targetTab === "staff" && !isStaffUser()) return;
       if (targetTab === "studio" && !isMerchandiserUser()) return;
-      if (targetTab === "orders" && isMerchandiserUser()) return;
+      if ((targetTab === "orders" || targetTab === "wishlist") && isMerchandiserUser()) return;
       state.activeAccountTab = targetTab;
       renderAccountDrawer();
       if (targetTab === "orders" && state.accessToken) {
         actions.refreshAll({ orders: true });
+      } else if (targetTab === "wishlist" && state.accessToken) {
+        actions.refreshAll({ wishlist: true });
       } else if (targetTab === "profile" && state.accessToken) {
         actions.refreshAll({ addresses: true });
       } else if (targetTab === "staff" && isStaffUser()) {
@@ -73,9 +143,12 @@ export function initAccount(appActions) {
 }
 
 export function renderAccountDrawer() {
+  stopReservationCountdown();
+
   const drawer = document.getElementById("account-drawer");
   const titleEl = document.getElementById("account-drawer-title");
   const ordersTabBtn = document.getElementById("tab-account-orders");
+  const wishlistTabBtn = document.getElementById("tab-account-wishlist");
   const staffTabBtn = document.getElementById("tab-account-staff");
   const studioTabBtn = document.getElementById("tab-account-studio");
   const staff = isStaffUser();
@@ -101,6 +174,12 @@ export function renderAccountDrawer() {
 
   if (ordersTabBtn) {
     ordersTabBtn.hidden = merch;
+  }
+
+  if (wishlistTabBtn) {
+    wishlistTabBtn.hidden = merch;
+    const wCount = state.wishlistIds ? state.wishlistIds.size : 0;
+    wishlistTabBtn.textContent = wCount > 0 ? `Вибране (${wCount})` : "Вибране";
   }
 
   if (staffTabBtn) {
@@ -140,6 +219,8 @@ export function renderAccountDrawer() {
 
   if (state.activeAccountTab === "orders" && !merch) {
     renderOrdersTab(body);
+  } else if (state.activeAccountTab === "wishlist" && !merch) {
+    renderWishlistTab(body);
   } else if (state.activeAccountTab === "staff" && staff) {
     renderStaffPanel(body);
   } else if (state.activeAccountTab === "studio" && merch) {
@@ -196,6 +277,114 @@ function renderOrdersTab(container) {
 
   const cards = state.orders.map((order) => buildOrderCard(order));
   container.replaceChildren(...cards);
+  startReservationCountdownIfNeeded();
+}
+
+const ORDER_PROGRESS_STEPS = [
+  { key: "pending", label: "Створено" },
+  { key: "paid", label: "Оплачено" },
+  { key: "packing", label: "Пакується" },
+  { key: "shipped", label: "У дорозі" },
+  { key: "delivered", label: "Отримано" },
+];
+
+const TERMINAL_STATUS_LABELS = {
+  cancelled: "Скасовано",
+  refunded: "Кошти повернено",
+  expired: "Резерв прострочено",
+};
+
+function buildOrderProgressStepper(order) {
+  const status = order.status;
+  if (TERMINAL_STATUS_LABELS[status]) {
+    const terminalCls =
+      status === "refunded"
+        ? "order-stepper__terminal order-stepper__terminal--refunded"
+        : "order-stepper__terminal";
+    return el("div", { className: "order-stepper order-stepper--terminated" }, [
+      el("span", { className: "order-stepper__node is-done", text: "Створено" }),
+      el("span", { className: "order-stepper__arrow", text: "→" }),
+      el("span", {
+        className: terminalCls,
+        text: TERMINAL_STATUS_LABELS[status],
+      }),
+    ]);
+  }
+
+  const stageIndexMap = {
+    pending: 0,
+    paid: 1,
+    packing: 2,
+    shipped: 3,
+    delivered: 4,
+  };
+  const currentIdx = stageIndexMap[status] ?? 0;
+  const isUnpaidCod =
+    order.payment?.provider === "cod" && order.payment?.status !== "succeeded";
+
+  const nodes = [];
+  ORDER_PROGRESS_STEPS.forEach((step, idx) => {
+    if (idx > 0) {
+      nodes.push(
+        el("span", {
+          className:
+            idx <= currentIdx
+              ? "order-stepper__arrow is-done"
+              : "order-stepper__arrow",
+          text: "→",
+          attrs: { "aria-hidden": "true" },
+        }),
+      );
+    }
+    const cls = ["order-stepper__node"];
+    let label = step.label;
+    if (step.key === "paid" && isUnpaidCod && currentIdx >= 2 && currentIdx < 4) {
+      label = "Післяплата";
+      cls.push("is-cod");
+    } else if (status === "delivered" || idx < currentIdx) {
+      cls.push("is-done");
+    } else if (idx === currentIdx) {
+      cls.push("is-current");
+    }
+    nodes.push(el("span", { className: cls.join(" "), text: label }));
+  });
+
+  return el(
+    "div",
+    {
+      className: "order-stepper",
+      attrs: { "aria-label": `Прогрес замовлення: ${formatOrderStatus(status)}` },
+    },
+    nodes,
+  );
+}
+
+async function executeRepeatOrder(order, btn) {
+  btn.disabled = true;
+  try {
+    const res = await api.repeatOrder(order.id);
+    const addedCount = Number(res?.added_count || 0);
+    const skipped = Array.isArray(res?.skipped) ? res.skipped : [];
+    await actions.refreshAll({ cart: true });
+
+    if (addedCount > 0) {
+      const msg = skipped.length
+        ? `Додано ${addedCount} поз. у кошик (пропущено: ${skipped.length})`
+        : `Додано ${addedCount} поз. у кошик`;
+      showToast(msg);
+      await actions.openCart();
+    } else {
+      const reason = skipped[0]?.reason ? ` — ${skipped[0].reason}` : "";
+      showToast(
+        `Позиції замовлення №${order.id} недоступні (пропущено: ${skipped.length}${reason})`,
+        { type: "error", duration: 5000 },
+      );
+    }
+  } catch (err) {
+    showToast(err.message || "Не вдалося повторити замовлення", { type: "error" });
+  } finally {
+    btn.disabled = false;
+  }
 }
 
 async function executeOrderCancel(order, btn) {
@@ -227,13 +416,32 @@ function buildOrderCard(order) {
     cls: "status-badge",
   };
 
+  const headRightChildren = [
+    el("span", { className: statusInfo.cls, text: statusInfo.label }),
+  ];
+
+  if (order.status === "pending" && order.reserved_until) {
+    const deadlineMs = Date.parse(order.reserved_until);
+    if (!Number.isNaN(deadlineMs) && deadlineMs > Date.now()) {
+      headRightChildren.push(
+        el("span", {
+          className: "reserve-countdown tabular",
+          text: `⏳ Резерв: ${formatRemainingMMSS(deadlineMs - Date.now())}`,
+          dataset: { reservedUntil: order.reserved_until },
+        }),
+      );
+    }
+  }
+
   const head = el("div", { className: "order-card__head" }, [
     el("div", {}, [
       el("div", { className: "section-block__title", text: `Замовлення №${order.id}` }),
       el("div", { className: "inline-note", text: formatDateTime(order.created_at) }),
     ]),
-    el("span", { className: statusInfo.cls, text: statusInfo.label }),
+    el("div", { className: "order-card__badges" }, headRightChildren),
   ]);
+
+  const stepper = buildOrderProgressStepper(order);
 
   const lines = el(
     "div",
@@ -296,12 +504,25 @@ function buildOrderCard(order) {
   if (Array.isArray(order.receipts) && order.receipts.length) {
     for (const rcpt of order.receipts) {
       const typeLabel = rcpt.receipt_type === "return" ? "ПРРО Повернення" : "ПРРО Чек";
-      metaRows.push(
-        el("div", {}, [
-          `${typeLabel}: `,
-          el("span", { className: "order-code tabular", text: rcpt.fiscal_code }),
-        ]),
-      );
+      const rcptChildren = [
+        `${typeLabel}: `,
+        el("span", { className: "order-code tabular", text: rcpt.fiscal_code }),
+      ];
+      if (isSafeHttpUrl(rcpt.qr_url)) {
+        rcptChildren.push(
+          " · ",
+          el("a", {
+            className: "text-link",
+            text: "Чек ПРРО ↗",
+            attrs: {
+              href: rcpt.qr_url.trim(),
+              target: "_blank",
+              rel: "noopener noreferrer",
+            },
+          }),
+        );
+      }
+      metaRows.push(el("div", {}, rcptChildren));
     }
   }
 
@@ -314,13 +535,14 @@ function buildOrderCard(order) {
 
   const cardChildren = [
     head,
+    stepper,
     lines,
     el("div", { className: "order-meta-grid" }, metaRows),
     totalBar,
   ];
 
+  const actionBtns = [];
   if (order.status === "pending" || order.status === "packing" || order.status === "paid") {
-    const actionBtns = [];
     if (order.status === "pending") {
       actionBtns.push(
         el("button", {
@@ -388,11 +610,134 @@ function buildOrderCard(order) {
       });
       actionBtns.push(cancelBtn);
     }
-
-    cardChildren.push(el("div", { className: "order-actions" }, actionBtns));
   }
 
+  const repeatBtn = el("button", {
+    className: "btn btn--subtle btn--sm",
+    text: "Повторити замовлення",
+    attrs: { type: "button" },
+    on: { click: () => executeRepeatOrder(order, repeatBtn) },
+  });
+  actionBtns.push(repeatBtn);
+
+  cardChildren.push(el("div", { className: "order-actions" }, actionBtns));
+
   return el("article", { className: "order-card" }, cardChildren);
+}
+
+/* ==========================================================================
+   TAB 1B · ВИБРАНЕ (WISHLIST)
+   ========================================================================== */
+
+function renderWishlistTab(container) {
+  if (!state.accessToken) {
+    container.replaceChildren(
+      el("div", { className: "empty-state" }, [
+        el("p", { text: "Увійдіть в акаунт, щоб зберігати та переглядати Вибране." }),
+        el("button", {
+          className: "btn btn--primary btn--sm",
+          text: "Перейти до входу",
+          attrs: { type: "button" },
+          on: {
+            click: () => {
+              state.activeAccountTab = "profile";
+              renderAccountDrawer();
+            },
+          },
+        }),
+      ]),
+    );
+    return;
+  }
+
+  const items = state.wishlistItems || [];
+  if (!items.length) {
+    container.replaceChildren(
+      el("div", { className: "empty-state" }, [
+        el("p", { text: "Список Вибраного наразі порожній." }),
+        el("button", {
+          className: "btn btn--outline btn--sm",
+          text: "До каталогу",
+          attrs: { type: "button" },
+          on: {
+            click: () => {
+              actions.closeAllOverlays();
+              actions.selectCategory("Усі", true);
+            },
+          },
+        }),
+      ]),
+    );
+    return;
+  }
+
+  const rows = items.map((product) => {
+    const variants = product.variants || [];
+    const prices = variants.map((v) => Number(v.price || 0)).filter((n) => n > 0);
+    const minPrice = prices.length ? Math.min(...prices) : 0;
+    const totalAvail = variants.reduce(
+      (sum, v) => sum + Number(v.total_available_qty || 0),
+      0,
+    );
+
+    const removeBtn = el("button", {
+      className: "btn btn--subtle btn--sm wishlist-remove-btn",
+      text: "♥ Прибрати",
+      attrs: { type: "button", "aria-label": `Прибрати ${product.name} з Вибраного` },
+      on: {
+        click: () => actions.toggleWishlist(product, removeBtn),
+      },
+    });
+
+    return el("article", { className: "wishlist-card" }, [
+      el(
+        "div",
+        {
+          className: "cart-item__thumb cart-item__thumb--cutout wishlist-card__thumb",
+          on: { click: () => actions.openProductModal(product.id) },
+        },
+        [
+          el("img", {
+            attrs: { src: resolveProductImage(product), alt: product.name },
+          }),
+        ],
+      ),
+      el("div", { className: "wishlist-card__body" }, [
+        el("div", { className: "wishlist-card__top" }, [
+          el("button", {
+            className: "cart-item__name",
+            text: product.name,
+            attrs: { type: "button" },
+            on: { click: () => actions.openProductModal(product.id) },
+          }),
+          el("span", {
+            className: "cart-item__price tabular",
+            text: formatUAH(minPrice),
+          }),
+        ]),
+        el("div", {
+          className: "inline-note",
+          text: [
+            product.category,
+            totalAvail > 0 ? `В наявності: ${totalAvail} шт.` : "Немає в наявності",
+          ]
+            .filter(Boolean)
+            .join(" · "),
+        }),
+        el("div", { className: "order-actions" }, [
+          el("button", {
+            className: "btn btn--outline btn--sm",
+            text: "Швидкий перегляд",
+            attrs: { type: "button" },
+            on: { click: () => actions.openProductModal(product.id) },
+          }),
+          removeBtn,
+        ]),
+      ]),
+    ]);
+  });
+
+  container.replaceChildren(el("div", { className: "wishlist-list" }, rows));
 }
 
 /* ==========================================================================
@@ -894,6 +1239,7 @@ function buildAuthBlock() {
             await actions.refreshAll({
               cart: true,
               orders: !isMerchandiserUser(),
+              wishlist: !isMerchandiserUser(),
               addresses: true,
               studio: isMerchandiserUser(),
             });

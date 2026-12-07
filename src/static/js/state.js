@@ -120,6 +120,7 @@ export const state = {
   selectedAddressId: null,
 
   locations: [],
+  categories: [],
   collections: [],
   lookbooks: [],
   allProducts: [],
@@ -128,6 +129,31 @@ export const state = {
   activeCollection: "Усі",
   sortBy: "default",
   viewDensity: Number(readStorage(STORAGE_KEYS.viewDensity, "6")) === 4 ? 4 : 6,
+  facets: {
+    sizes: [],
+    colors: [],
+    min_price: 0,
+    max_price: 0,
+    locations: [],
+  },
+  catalogFilters: {
+    size: "",
+    color: "",
+    min_price: "",
+    max_price: "",
+    in_stock: false,
+    location_id: "",
+    sort: "default",
+    page: 1,
+    limit: 12,
+  },
+  pagination: {
+    total: 0,
+    page: 1,
+    total_pages: 1,
+  },
+  wishlistIds: new Set(),
+  wishlistItems: [],
 
   cart: {
     items: [],
@@ -151,18 +177,22 @@ export const state = {
   dbStats: null,
   adminOrders: [],
   adminUsers: [],
-  activeAdminTab: "pos", // 'pos' | 'orders' | 'supply' | 'users' | 'studio'
+  adminPromos: [],
+  adminReconciliation: null,
+  adminAnalytics: null,
+  activeAdminTab: "pos", // 'pos' | 'orders' | 'supply' | 'analytics' | 'promos' | 'reconciliation' | 'users' | 'studio'
   studio: {
     collections: [],
     products: [],
     categories: [],
     lookbooks: [],
+    all_variants: [],
   },
 
   activeOverlay: null, // 'search' | 'product' | 'look' | 'cart' | 'account' | 'checkout' | null
   overlayStack: [],
   activeLookId: null,
-  activeAccountTab: "orders", // 'orders' | 'profile' | 'staff' | 'studio'
+  activeAccountTab: "orders", // 'orders' | 'wishlist' | 'profile' | 'staff' | 'studio'
   authMode: "login", // 'login' | 'register'
   activeProductId: null,
   activeVariantId: null,
@@ -215,12 +245,23 @@ export function clearAuthSession({ manual = false } = {}) {
   state.addresses = [];
   state.selectedAddressId = null;
   state.orders = [];
+  state.wishlistIds = new Set();
+  state.wishlistItems = [];
   state.supply = { suppliers: [], purchase_orders: [], transfers: [] };
   state.dbStats = null;
   state.adminOrders = [];
   state.adminUsers = [];
+  state.adminPromos = [];
+  state.adminReconciliation = null;
+  state.adminAnalytics = null;
   state.activeAdminTab = "pos";
-  state.studio = { collections: [], products: [], categories: [], lookbooks: [] };
+  state.studio = {
+    collections: [],
+    products: [],
+    categories: [],
+    lookbooks: [],
+    all_variants: [],
+  };
   if (state.activeAccountTab === "staff" || state.activeAccountTab === "studio") {
     state.activeAccountTab = "profile";
   }
@@ -326,10 +367,16 @@ export function resolveProductImage(product) {
   return "/static/assets/images/ct-terroni-shell.png";
 }
 
+export function isSafeHttpUrl(url) {
+  return typeof url === "string" && /^https?:\/\//i.test(url.trim());
+}
+
 export function findProductById(productId) {
+  const numId = Number(productId);
   return (
-    state.allProducts.find((p) => p.id === productId) ||
-    state.products.find((p) => p.id === productId) ||
+    state.allProducts.find((p) => Number(p.id) === numId) ||
+    state.products.find((p) => Number(p.id) === numId) ||
+    state.wishlistItems.find((p) => Number(p.id) === numId) ||
     null
   );
 }

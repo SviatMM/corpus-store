@@ -107,19 +107,41 @@ function createInitialProductDraft() {
   };
 }
 
+function createInitialLookbookDraft() {
+  return {
+    collection_id: "",
+    code: "",
+    title: "",
+    subtitle: "",
+    image_url: "",
+    sort_order: 10,
+    is_active: true,
+    product_ids: [],
+    uploading: false,
+    uploadInfo: "",
+    busy: false,
+    error: "",
+  };
+}
+
 function createInitialStudioState() {
   return {
-    section: "collections", // "collections" | "products"
+    section: "collections", // "collections" | "products" | "lookbooks"
     loading: false,
     loadedOnce: false,
     productStatusFilter: "all", // "all" | "draft" | "in_review" | "published" | "archived"
     productSearch: "",
     showCreateCollection: false,
     showCreateProduct: false,
+    showCreateLookbook: false,
     openSkuProductId: null,
+    openEditProductId: null,
     openCollectionsProductId: null,
+    editingVariantId: null,
+    editingLookbookId: null,
     newCol: createInitialCollectionDraft(),
     newProd: createInitialProductDraft(),
+    newLook: createInitialLookbookDraft(),
   };
 }
 
@@ -254,10 +276,14 @@ export async function loadStudioOverview({ silent = false } = {}) {
       products: Array.isArray(res?.products) ? res.products : [],
       categories: Array.isArray(res?.categories) ? res.categories : [],
       lookbooks: Array.isArray(res?.lookbooks) ? res.lookbooks : [],
+      all_variants: Array.isArray(res?.all_variants) ? res.all_variants : [],
     };
     st.loadedOnce = true;
     if (!st.newProd.category_id && state.studio.categories.length) {
       st.newProd.category_id = String(state.studio.categories[0].id);
+    }
+    if (!st.newLook.collection_id && state.studio.collections.length) {
+      st.newLook.collection_id = String(state.studio.collections[0].id);
     }
   } catch (err) {
     showToast(err.message || "Помилка завантаження Студії каталогу", { type: "error" });
@@ -332,6 +358,7 @@ export function renderStudioPanel(container, { standalone = false } = {}) {
 
   const collectionsCount = (state.studio.collections || []).length;
   const productsCount = (state.studio.products || []).length;
+  const lookbooksCount = (state.studio.lookbooks || []).length;
 
   const navBar = el("div", { className: "studio-nav", attrs: { role: "tablist" } }, [
     el("button", {
@@ -339,7 +366,7 @@ export function renderStudioPanel(container, { standalone = false } = {}) {
         st.section === "collections"
           ? "fulfillment-switch__tab is-active"
           : "fulfillment-switch__tab",
-      text: `Колекції та дропи (${collectionsCount})`,
+      text: `Колекції (${collectionsCount})`,
       attrs: {
         type: "button",
         role: "tab",
@@ -357,7 +384,7 @@ export function renderStudioPanel(container, { standalone = false } = {}) {
         st.section === "products"
           ? "fulfillment-switch__tab is-active"
           : "fulfillment-switch__tab",
-      text: `Моделі та чернетки (${productsCount})`,
+      text: `Моделі (${productsCount})`,
       attrs: {
         type: "button",
         role: "tab",
@@ -366,6 +393,24 @@ export function renderStudioPanel(container, { standalone = false } = {}) {
       on: {
         click: () => {
           st.section = "products";
+          rerenderIfMounted();
+        },
+      },
+    }),
+    el("button", {
+      className:
+        st.section === "lookbooks"
+          ? "fulfillment-switch__tab is-active"
+          : "fulfillment-switch__tab",
+      text: `Lookbook (${lookbooksCount})`,
+      attrs: {
+        type: "button",
+        role: "tab",
+        "aria-selected": String(st.section === "lookbooks"),
+      },
+      on: {
+        click: () => {
+          st.section = "lookbooks";
           rerenderIfMounted();
         },
       },
@@ -386,6 +431,8 @@ export function renderStudioPanel(container, { standalone = false } = {}) {
 
   if (st.section === "collections") {
     children.push(buildCollectionsSection());
+  } else if (st.section === "lookbooks") {
+    children.push(buildLookbooksSection());
   } else {
     children.push(buildProductsSection());
   }
@@ -1445,7 +1492,7 @@ function buildStudioProductCard(prod) {
     ]),
   ]);
 
-  // SKUs list with price & stock
+  // SKUs list with inline edit (price, size, color) & stock
   const skuList = variants.length
     ? el(
         "div",
@@ -1457,7 +1504,9 @@ function buildStudioProductCard(prod) {
               : v.warehouse_available_qty !== undefined
                 ? `Хаб: ${v.warehouse_available_qty} шт.`
                 : "";
-          return el("div", { className: "studio-sku-row" }, [
+          const isEditingVar = Number(st.editingVariantId) === Number(v.id);
+
+          const rowEl = el("div", { className: "studio-sku-row" }, [
             el("span", {
               className: "studio-sku-row__code tabular",
               text: v.sku,
@@ -1468,10 +1517,29 @@ function buildStudioProductCard(prod) {
                 .filter(Boolean)
                 .join(" · "),
             }),
-            el("span", {
-              className: "studio-sku-row__right tabular",
-              text: totalQty ? `${formatUAH(v.price)} · ${totalQty}` : formatUAH(v.price),
-            }),
+            el("div", { className: "studio-sku-row__actions" }, [
+              el("span", {
+                className: "studio-sku-row__right tabular",
+                text: totalQty ? `${formatUAH(v.price)} · ${totalQty}` : formatUAH(v.price),
+              }),
+              el("button", {
+                className: "text-link",
+                text: isEditingVar ? "Сховати" : "Змінити",
+                attrs: { type: "button" },
+                on: {
+                  click: () => {
+                    st.editingVariantId = isEditingVar ? null : v.id;
+                    rerenderIfMounted();
+                  },
+                },
+              }),
+            ]),
+          ]);
+
+          if (!isEditingVar) return rowEl;
+          return el("div", { className: "studio-sku-item" }, [
+            rowEl,
+            buildInlineEditVariantForm(v),
           ]);
         }),
       )
@@ -1509,6 +1577,22 @@ function buildStudioProductCard(prod) {
       text: "Змінити фото",
       attrs: { type: "button" },
       on: { click: () => photoPicker.click() },
+    }),
+  );
+
+  // 1b. Toggle Inline Edit Product (name, description, category_id)
+  const isEditProdOpen = st.openEditProductId === prod.id;
+  actionNodes.push(
+    el("button", {
+      className: isEditProdOpen ? "btn btn--outline btn--sm" : "btn btn--subtle btn--sm",
+      text: isEditProdOpen ? "Сховати правку" : "Редагувати",
+      attrs: { type: "button" },
+      on: {
+        click: () => {
+          st.openEditProductId = isEditProdOpen ? null : prod.id;
+          rerenderIfMounted();
+        },
+      },
     }),
   );
 
@@ -1634,6 +1718,11 @@ function buildStudioProductCard(prod) {
     skuList,
     el("div", { className: "order-actions" }, actionNodes),
   ];
+
+  // Inline Edit Product mini-form
+  if (isEditProdOpen) {
+    cardChildren.push(buildInlineEditProductForm(prod));
+  }
 
   // Inline "+ Додати SKU" mini-form
   if (isSkuOpen) {
@@ -1802,4 +1891,709 @@ function buildInlineCollectionsEditor(prod, initialIdsSet) {
     el("div", { className: "studio-checkbox-grid" }, checkboxes),
     el("div", { className: "order-actions" }, [saveBtn]),
   ]);
+}
+
+function buildInlineEditProductForm(prod) {
+  const categories = state.studio.categories || [];
+  const nameInput = el("input", {
+    className: "input",
+    attrs: { type: "text", value: prod.name || "", minlength: 2, required: true },
+  });
+  const catSelect = el(
+    "select",
+    { className: "select" },
+    categories.map((c) =>
+      el("option", {
+        text: c.name,
+        attrs: {
+          value: c.id,
+          selected: Number(prod.category_id) === Number(c.id),
+        },
+      }),
+    ),
+  );
+  const descInput = el("textarea", {
+    className: "input studio-textarea",
+    attrs: { rows: 2, placeholder: "Опис моделі..." },
+  });
+  descInput.value = prod.description || "";
+
+  const saveBtn = el("button", {
+    className: "btn btn--primary btn--sm",
+    text: "Зберегти модель",
+    attrs: { type: "submit" },
+  });
+
+  return el(
+    "form",
+    {
+      className: "studio-inline-form",
+      on: {
+        submit: async (evt) => {
+          evt.preventDefault();
+          const cleanName = nameInput.value.trim();
+          const catId = Number(catSelect.value);
+          if (cleanName.length < 2 || !catId) {
+            showToast("Вкажіть назву моделі (мін. 2 символи) та категорію", { type: "error" });
+            return;
+          }
+          saveBtn.disabled = true;
+          try {
+            const res = await api.studioUpdateProduct(prod.id, {
+              name: cleanName,
+              description: descInput.value.trim(),
+              category_id: catId,
+            });
+            st.openEditProductId = null;
+            showToast(res?.message || `Модель «${cleanName}» оновлено`);
+            await syncStorefrontAfterStudioChange();
+          } catch (err) {
+            showToast(err.message || "Помилка оновлення моделі", { type: "error" });
+            saveBtn.disabled = false;
+          }
+        },
+      },
+    },
+    [
+      el("span", { className: "micro-label", text: `Редагування моделі «${prod.name}»` }),
+      el("div", { className: "form-grid" }, [
+        el("label", { className: "field" }, [
+          el("span", { className: "field__label", text: "Назва *" }),
+          nameInput,
+        ]),
+        el("label", { className: "field" }, [
+          el("span", { className: "field__label", text: "Категорія *" }),
+          catSelect,
+        ]),
+        el("label", { className: "field form-full" }, [
+          el("span", { className: "field__label", text: "Опис" }),
+          descInput,
+        ]),
+      ]),
+      el("div", { className: "order-actions" }, [
+        saveBtn,
+        el("button", {
+          className: "btn btn--subtle btn--sm",
+          text: "Скасувати",
+          attrs: { type: "button" },
+          on: {
+            click: () => {
+              st.openEditProductId = null;
+              rerenderIfMounted();
+            },
+          },
+        }),
+      ]),
+    ],
+  );
+}
+
+function buildInlineEditVariantForm(variant) {
+  const sizeInput = el("input", {
+    className: "input",
+    attrs: { type: "text", value: variant.size || "", required: true },
+  });
+  const colorInput = el("input", {
+    className: "input",
+    attrs: { type: "text", value: variant.color || "", required: true },
+  });
+  const priceInput = el("input", {
+    className: "input tabular",
+    attrs: { type: "number", min: "0.01", step: "1", value: variant.price, required: true },
+  });
+  const saveBtn = el("button", {
+    className: "btn btn--primary btn--sm",
+    text: "Зберегти SKU",
+    attrs: { type: "submit" },
+  });
+
+  return el(
+    "form",
+    {
+      className: "studio-inline-form studio-sku-edit-form",
+      on: {
+        submit: async (evt) => {
+          evt.preventDefault();
+          const size = sizeInput.value.trim();
+          const color = colorInput.value.trim();
+          const price = Number(priceInput.value);
+          if (!size || !color || !(price > 0)) {
+            showToast("Вкажіть розмір, колір та ціну > 0", { type: "error" });
+            return;
+          }
+          saveBtn.disabled = true;
+          try {
+            const res = await api.updateStudioVariant(variant.id, {
+              size,
+              color,
+              price,
+            });
+            st.editingVariantId = null;
+            showToast(res?.message || `SKU ${variant.sku} оновлено`);
+            await syncStorefrontAfterStudioChange();
+          } catch (err) {
+            showToast(err.message || "Помилка оновлення SKU", { type: "error" });
+            saveBtn.disabled = false;
+          }
+        },
+      },
+    },
+    [
+      el("div", { className: "studio-sku-edit-grid" }, [
+        el("label", { className: "field" }, [
+          el("span", { className: "field__label", text: "Розмір" }),
+          sizeInput,
+        ]),
+        el("label", { className: "field" }, [
+          el("span", { className: "field__label", text: "Колір" }),
+          colorInput,
+        ]),
+        el("label", { className: "field" }, [
+          el("span", { className: "field__label", text: "Ціна (UAH)" }),
+          priceInput,
+        ]),
+      ]),
+      el("div", { className: "order-actions" }, [
+        saveBtn,
+        el("button", {
+          className: "btn btn--subtle btn--sm",
+          text: "Скасувати",
+          attrs: { type: "button" },
+          on: {
+            click: () => {
+              st.editingVariantId = null;
+              rerenderIfMounted();
+            },
+          },
+        }),
+      ]),
+    ],
+  );
+}
+
+/* ==========================================================================
+   SECTION 3 · ОБРАЗИ LOOKBOOK (POST / PATCH /api/v1/studio/lookbooks)
+   ========================================================================== */
+
+function buildLookbooksSection() {
+  const lookbooks = state.studio.lookbooks || [];
+  const sectionChildren = [
+    el("div", { className: "studio-toolbar" }, [
+      el("div", {}, [
+        el("h3", { className: "section-block__title", text: "Образи Lookbook" }),
+        el("div", {
+          className: "inline-note",
+          text: "Редакційні сцени з M:N прив'язкою моделей вітрини",
+        }),
+      ]),
+      el("button", {
+        className: st.showCreateLookbook ? "btn btn--outline btn--sm" : "btn btn--primary btn--sm",
+        text: st.showCreateLookbook ? "Сховати форму" : "+ Новий образ Lookbook",
+        attrs: { type: "button" },
+        on: {
+          click: () => {
+            st.showCreateLookbook = !st.showCreateLookbook;
+            rerenderIfMounted();
+          },
+        },
+      }),
+    ]),
+  ];
+
+  if (st.showCreateLookbook) {
+    sectionChildren.push(buildCreateLookbookForm());
+  }
+
+  if (!lookbooks.length) {
+    sectionChildren.push(
+      el("div", { className: "empty-state" }, [
+        el("p", { text: "Образів Lookbook ще немає. Додайте перший кадр." }),
+      ]),
+    );
+  } else {
+    sectionChildren.push(
+      el(
+        "div",
+        { className: "studio-list" },
+        lookbooks.map((lb) => buildStudioLookbookCard(lb)),
+      ),
+    );
+  }
+
+  return el("div", { className: "studio-section" }, sectionChildren);
+}
+
+function buildCreateLookbookForm() {
+  const draft = st.newLook;
+  const collections = state.studio.collections || [];
+  const products = state.studio.products || [];
+
+  if (!draft.collection_id && collections.length) {
+    draft.collection_id = String(collections[0].id);
+  }
+
+  const colSelect = el(
+    "select",
+    {
+      className: "select",
+      attrs: { required: true },
+      on: { change: (e) => { draft.collection_id = e.target.value; } },
+    },
+    collections.map((c) =>
+      el("option", {
+        text: `${c.code} · ${c.title}`,
+        attrs: { value: c.id, selected: String(draft.collection_id) === String(c.id) },
+      }),
+    ),
+  );
+
+  const codeInput = el("input", {
+    className: "input",
+    attrs: { type: "text", placeholder: "LOOK-07", value: draft.code, required: true },
+    on: { input: (e) => { draft.code = e.target.value; } },
+  });
+
+  const titleInput = el("input", {
+    className: "input",
+    attrs: { type: "text", placeholder: "MONOLITH", value: draft.title, required: true },
+    on: { input: (e) => { draft.title = e.target.value; } },
+  });
+
+  const subtitleInput = el("input", {
+    className: "input",
+    attrs: {
+      type: "text",
+      placeholder: "3L Waxed Shell · Basalt Denim",
+      value: draft.subtitle,
+    },
+    on: { input: (e) => { draft.subtitle = e.target.value; } },
+  });
+
+  const sortInput = el("input", {
+    className: "input tabular",
+    attrs: { type: "number", min: 0, max: 9999, value: draft.sort_order },
+    on: { input: (e) => { draft.sort_order = Number(e.target.value || 0); } },
+  });
+
+  const imageUrlInput = el("input", {
+    className: "input",
+    attrs: {
+      type: "text",
+      placeholder: "/static/assets/images/look-01-terra-rossa.png",
+      value: draft.image_url,
+      required: true,
+    },
+    on: { input: (e) => { draft.image_url = e.target.value; } },
+  });
+
+  const fileInput = el("input", {
+    className: "studio-file-input",
+    attrs: {
+      type: "file",
+      accept: "image/png,image/jpeg,image/webp",
+      disabled: draft.uploading,
+    },
+    on: {
+      change: async (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        draft.uploading = true;
+        draft.error = "";
+        rerenderIfMounted();
+        try {
+          const uploaded = await uploadImageFile(file);
+          draft.image_url = uploaded.url || "";
+          draft.uploadInfo = `${file.name}${uploaded.size_bytes ? ` · ${formatFileSize(uploaded.size_bytes)}` : ""}`;
+          showToast("Кадр Lookbook завантажено");
+        } catch (err) {
+          draft.error = err.message || "Помилка завантаження кадру";
+          showToast(draft.error, { type: "error" });
+        } finally {
+          draft.uploading = false;
+          rerenderIfMounted();
+        }
+      },
+    },
+  });
+
+  const activeCheckbox = el("input", {
+    attrs: { type: "checkbox", checked: Boolean(draft.is_active) },
+    on: { change: () => { draft.is_active = activeCheckbox.checked; } },
+  });
+
+  const selectedProdSet = new Set(draft.product_ids.map(Number));
+  const productCheckboxes = el(
+    "div",
+    { className: "studio-checkbox-grid studio-checkbox-grid--scroll" },
+    products.map((p) => {
+      const pid = Number(p.id);
+      const cb = el("input", {
+        attrs: { type: "checkbox", checked: selectedProdSet.has(pid) },
+        on: {
+          change: () => {
+            if (cb.checked) selectedProdSet.add(pid);
+            else selectedProdSet.delete(pid);
+            draft.product_ids = Array.from(selectedProdSet);
+          },
+        },
+      });
+      return el("label", { className: "studio-check-chip" }, [
+        cb,
+        el("span", { text: p.name }),
+      ]);
+    }),
+  );
+
+  const uploadChildren = [];
+  if (draft.image_url) {
+    uploadChildren.push(
+      el("img", {
+        className: "studio-upload-preview",
+        attrs: { src: draft.image_url, alt: "Прев'ю Lookbook" },
+      }),
+    );
+  }
+  uploadChildren.push(
+    el("div", { className: "studio-upload-meta" }, [
+      el("span", {
+        className: "field__label",
+        text: draft.uploading ? "Завантаження кадру..." : "Завантажити кадр (PNG/JPG/WebP)",
+      }),
+      fileInput,
+      draft.uploadInfo
+        ? el("span", { className: "inline-success", text: `Завантажено: ${draft.uploadInfo}` })
+        : null,
+    ]),
+  );
+
+  const submitBtn = el("button", {
+    className: "btn btn--primary btn--sm form-full",
+    text: draft.busy ? "Створення..." : "Створити образ Lookbook",
+    attrs: { type: "submit", disabled: draft.busy || draft.uploading },
+  });
+
+  return el(
+    "form",
+    {
+      className: "studio-form-card",
+      on: {
+        submit: async (evt) => {
+          evt.preventDefault();
+          draft.error = "";
+          const collectionId = Number(draft.collection_id);
+          const code = draft.code.trim();
+          const title = draft.title.trim();
+          const imageUrl = draft.image_url.trim();
+          if (!collectionId || code.length < 2 || !title || !imageUrl) {
+            draft.error = "Заповніть колекцію, код (мін. 2 символи), назву та URL фото.";
+            rerenderIfMounted();
+            return;
+          }
+          draft.busy = true;
+          rerenderIfMounted();
+          try {
+            const res = await api.createStudioLookbook({
+              collection_id: collectionId,
+              code,
+              title,
+              subtitle: draft.subtitle.trim(),
+              image_url: imageUrl,
+              sort_order: Number(draft.sort_order || 0),
+              is_active: Boolean(draft.is_active),
+              product_ids: draft.product_ids.map(Number),
+            });
+            st.newLook = createInitialLookbookDraft();
+            st.showCreateLookbook = false;
+            showToast(res?.message || `Образ «${title}» створено`);
+            await syncStorefrontAfterStudioChange();
+          } catch (err) {
+            draft.busy = false;
+            draft.error = err.message || "Помилка створення образу";
+            rerenderIfMounted();
+          }
+        },
+      },
+    },
+    [
+      el("div", { className: "section-block__head" }, [
+        el("h4", { className: "section-block__title", text: "Новий образ Lookbook" }),
+      ]),
+      el("div", { className: "form-grid" }, [
+        el("label", { className: "field" }, [
+          el("span", { className: "field__label", text: "Колекція *" }),
+          colSelect,
+        ]),
+        el("label", { className: "field" }, [
+          el("span", { className: "field__label", text: "Код образу *" }),
+          codeInput,
+        ]),
+        el("label", { className: "field" }, [
+          el("span", { className: "field__label", text: "Назва *" }),
+          titleInput,
+        ]),
+        el("label", { className: "field" }, [
+          el("span", { className: "field__label", text: "Порядок (sort_order)" }),
+          sortInput,
+        ]),
+        el("label", { className: "field form-full" }, [
+          el("span", { className: "field__label", text: "Підзаголовок" }),
+          subtitleInput,
+        ]),
+        el("div", { className: "studio-upload-box form-full" }, uploadChildren),
+        el("label", { className: "field form-full" }, [
+          el("span", { className: "field__label", text: "URL зображення (/static/... або https://) *" }),
+          imageUrlInput,
+        ]),
+        el("label", { className: "studio-check-chip form-full" }, [
+          activeCheckbox,
+          el("span", { text: "Активний на вітрині" }),
+        ]),
+        el("div", { className: "field form-full" }, [
+          el("span", { className: "field__label", text: "Моделі в образі (M:N)" }),
+          productCheckboxes,
+        ]),
+        draft.error ? el("div", { className: "bank-error form-full", text: draft.error }) : null,
+        submitBtn,
+      ]),
+    ],
+  );
+}
+
+function buildStudioLookbookCard(lb) {
+  const isEditing = Number(st.editingLookbookId) === Number(lb.id);
+  const linkedCount = Array.isArray(lb.product_ids) ? lb.product_ids.length : 0;
+
+  const img = el("img", {
+    className: "studio-thumb__img studio-thumb__img--cover",
+    attrs: { src: lb.image_url, alt: lb.title || lb.code },
+  });
+  img.addEventListener("error", () => {
+    img.style.display = "none";
+  });
+
+  const toggleBtn = el("button", {
+    className: lb.is_active ? "btn btn--subtle btn--sm" : "btn btn--outline btn--sm",
+    text: lb.is_active ? "Приховати" : "Активувати",
+    attrs: { type: "button" },
+    on: {
+      click: async () => {
+        toggleBtn.disabled = true;
+        try {
+          const res = await api.updateStudioLookbook(lb.id, {
+            is_active: !lb.is_active,
+          });
+          showToast(res?.message || `Статус образу «${lb.title}» оновлено`);
+          await syncStorefrontAfterStudioChange();
+        } catch (err) {
+          showToast(err.message, { type: "error" });
+          toggleBtn.disabled = false;
+        }
+      },
+    },
+  });
+
+  const editBtn = el("button", {
+    className: isEditing ? "btn btn--outline btn--sm" : "btn btn--subtle btn--sm",
+    text: isEditing ? "Сховати правку" : "Редагувати",
+    attrs: { type: "button" },
+    on: {
+      click: () => {
+        st.editingLookbookId = isEditing ? null : lb.id;
+        rerenderIfMounted();
+      },
+    },
+  });
+
+  const cardChildren = [
+    el("div", { className: "studio-card__top" }, [
+      el("div", { className: "studio-thumb" }, [img]),
+      el("div", { className: "studio-card__main" }, [
+        el("div", { className: "studio-card__head" }, [
+          el("div", {}, [
+            el("div", {
+              className: "studio-card__title",
+              text: `${lb.code} · ${lb.title}`,
+            }),
+            el("div", {
+              className: "inline-note tabular",
+              text: [
+                lb.collection_code || lb.collection_title,
+                `#${lb.sort_order}`,
+                `${linkedCount} мод.`,
+              ]
+                .filter(Boolean)
+                .join(" · "),
+            }),
+          ]),
+          el("span", {
+            className: lb.is_active
+              ? "pim-badge pim-badge--published"
+              : "pim-badge pim-badge--archived",
+            text: lb.is_active ? "Активний" : "Приховано",
+          }),
+        ]),
+        lb.subtitle
+          ? el("div", { className: "studio-card__subtitle", text: lb.subtitle })
+          : null,
+      ]),
+    ]),
+    el("div", { className: "order-actions" }, [editBtn, toggleBtn]),
+  ];
+
+  if (isEditing) {
+    cardChildren.push(buildInlineEditLookbookForm(lb));
+  }
+
+  return el("article", { className: "studio-card" }, cardChildren);
+}
+
+function buildInlineEditLookbookForm(lb) {
+  const collections = state.studio.collections || [];
+  const products = state.studio.products || [];
+  const selectedIds = new Set((lb.product_ids || []).map(Number));
+
+  const colSelect = el(
+    "select",
+    { className: "select" },
+    collections.map((c) =>
+      el("option", {
+        text: `${c.code} · ${c.title}`,
+        attrs: {
+          value: c.id,
+          selected: Number(lb.collection_id) === Number(c.id),
+        },
+      }),
+    ),
+  );
+  const codeInput = el("input", {
+    className: "input",
+    attrs: { type: "text", value: lb.code || "", required: true },
+  });
+  const titleInput = el("input", {
+    className: "input",
+    attrs: { type: "text", value: lb.title || "", required: true },
+  });
+  const subtitleInput = el("input", {
+    className: "input",
+    attrs: { type: "text", value: lb.subtitle || "" },
+  });
+  const sortInput = el("input", {
+    className: "input tabular",
+    attrs: { type: "number", min: 0, max: 9999, value: lb.sort_order ?? 0 },
+  });
+  const imgUrlInput = el("input", {
+    className: "input",
+    attrs: { type: "text", value: lb.image_url || "", required: true },
+  });
+
+  const prodChecks = el(
+    "div",
+    { className: "studio-checkbox-grid studio-checkbox-grid--scroll" },
+    products.map((p) => {
+      const pid = Number(p.id);
+      const cb = el("input", {
+        attrs: { type: "checkbox", checked: selectedIds.has(pid) },
+        on: {
+          change: () => {
+            if (cb.checked) selectedIds.add(pid);
+            else selectedIds.delete(pid);
+          },
+        },
+      });
+      return el("label", { className: "studio-check-chip" }, [
+        cb,
+        el("span", { text: p.name }),
+      ]);
+    }),
+  );
+
+  const saveBtn = el("button", {
+    className: "btn btn--primary btn--sm",
+    text: "Зберегти образ",
+    attrs: { type: "submit" },
+  });
+
+  return el(
+    "form",
+    {
+      className: "studio-inline-form",
+      on: {
+        submit: async (evt) => {
+          evt.preventDefault();
+          const code = codeInput.value.trim();
+          const title = titleInput.value.trim();
+          const imageUrl = imgUrlInput.value.trim();
+          if (code.length < 2 || !title || !imageUrl) {
+            showToast("Перевірте код, назву та URL зображення", { type: "error" });
+            return;
+          }
+          saveBtn.disabled = true;
+          try {
+            const res = await api.updateStudioLookbook(lb.id, {
+              collection_id: Number(colSelect.value),
+              code,
+              title,
+              subtitle: subtitleInput.value.trim(),
+              image_url: imageUrl,
+              sort_order: Number(sortInput.value || 0),
+              product_ids: Array.from(selectedIds),
+            });
+            st.editingLookbookId = null;
+            showToast(res?.message || `Образ «${title}» оновлено`);
+            await syncStorefrontAfterStudioChange();
+          } catch (err) {
+            showToast(err.message || "Помилка оновлення образу", { type: "error" });
+            saveBtn.disabled = false;
+          }
+        },
+      },
+    },
+    [
+      el("span", { className: "micro-label", text: `Редагування «${lb.title}»` }),
+      el("div", { className: "form-grid" }, [
+        el("label", { className: "field" }, [
+          el("span", { className: "field__label", text: "Колекція" }),
+          colSelect,
+        ]),
+        el("label", { className: "field" }, [
+          el("span", { className: "field__label", text: "Код" }),
+          codeInput,
+        ]),
+        el("label", { className: "field" }, [
+          el("span", { className: "field__label", text: "Назва" }),
+          titleInput,
+        ]),
+        el("label", { className: "field" }, [
+          el("span", { className: "field__label", text: "Порядок" }),
+          sortInput,
+        ]),
+        el("label", { className: "field form-full" }, [
+          el("span", { className: "field__label", text: "Підзаголовок" }),
+          subtitleInput,
+        ]),
+        el("label", { className: "field form-full" }, [
+          el("span", { className: "field__label", text: "URL зображення" }),
+          imgUrlInput,
+        ]),
+        el("div", { className: "field form-full" }, [
+          el("span", { className: "field__label", text: "Моделі в образі (M:N)" }),
+          prodChecks,
+        ]),
+      ]),
+      el("div", { className: "order-actions" }, [
+        saveBtn,
+        el("button", {
+          className: "btn btn--subtle btn--sm",
+          text: "Скасувати",
+          attrs: { type: "button" },
+          on: {
+            click: () => {
+              st.editingLookbookId = null;
+              rerenderIfMounted();
+            },
+          },
+        }),
+      ]),
+    ],
+  );
 }

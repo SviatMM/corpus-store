@@ -1,5 +1,5 @@
 /**
- * CORPUS TERRAE · Editorial Catalog, Product Detail Modal, Search Overlay & Boutiques
+ * CORPUS TERRAE · Editorial Catalog, Facets, Pagination, Multi-Photo PDP & Search
  * Strict 0px monochrome aesthetic · 100% XSS-safe DOM rendering.
  */
 
@@ -22,10 +22,18 @@ const SUGGESTED_SEARCH_TERMS = ["Terroni", "Basalt", "Пуховик", "Чере
 
 let actions = null;
 let searchDebounceTimer = null;
+let searchAbortController = null;
+let searchSeq = 0;
+let priceDebounceTimer = null;
+let pdpFetchSeq = 0;
+let activeModalProductId = null;
+let activeModalImageUrl = null;
+let activeFreshProduct = null;
 
 export function initCatalog(appActions) {
   actions = appActions;
   bindToolbarEvents();
+  bindFacetEvents();
   bindSearchEvents();
 }
 
@@ -37,6 +45,81 @@ function getProductPriceRange(product) {
     min: Math.min(...prices),
     max: Math.max(...prices),
   };
+}
+
+function isValidImageUrl(url) {
+  if (typeof url !== "string") return false;
+  const clean = url.trim();
+  if (!clean) return false;
+  if (clean.startsWith("/") && !clean.startsWith("//")) return true;
+  return clean.startsWith("https://");
+}
+
+function getProductGalleryUrls(product) {
+  const urls = [];
+  const seen = new Set();
+  const pushUrl = (raw) => {
+    if (!isValidImageUrl(raw)) return;
+    const clean = raw.trim();
+    if (!seen.has(clean)) {
+      seen.add(clean);
+      urls.push(clean);
+    }
+  };
+
+  if (Array.isArray(product?.images)) {
+    for (const img of product.images) {
+      pushUrl(img?.url);
+    }
+  }
+  pushUrl(product?.primary_image);
+  if (!urls.length) {
+    pushUrl(resolveProductImage(product));
+  }
+  return urls;
+}
+
+function buildWishlistHeartButton(product, { variant = "card" } = {}) {
+  const productId = Number(product.id);
+  const isSaved = state.wishlistIds.has(productId);
+  const baseClass =
+    variant === "pdp"
+      ? "wishlist-btn wishlist-btn--pdp"
+      : "wishlist-btn wishlist-btn--card";
+
+  const btn = el("button", {
+    className: isSaved ? `${baseClass} is-saved` : baseClass,
+    text: isSaved ? "♥" : "♡",
+    dataset: { wishlistProductId: String(productId) },
+    attrs: {
+      type: "button",
+      "aria-pressed": String(isSaved),
+      "aria-label": isSaved ? "Видалити з Вибраного" : "Додати у Вибране",
+      title: isSaved ? "У Вибраному" : "Додати у Вибране",
+    },
+    on: {
+      click: (evt) => {
+        evt.stopPropagation();
+        actions.toggleWishlist(product, btn);
+      },
+    },
+  });
+  return btn;
+}
+
+export function syncWishlistHearts() {
+  document.querySelectorAll("[data-wishlist-product-id]").forEach((btn) => {
+    const pid = Number(btn.dataset.wishlistProductId);
+    const isSaved = state.wishlistIds.has(pid);
+    btn.classList.toggle("is-saved", isSaved);
+    btn.textContent = isSaved ? "♥" : "♡";
+    btn.setAttribute("aria-pressed", String(isSaved));
+    btn.setAttribute(
+      "aria-label",
+      isSaved ? "Видалити з Вибраного" : "Додати у Вибране",
+    );
+    btn.setAttribute("title", isSaved ? "У Вибраному" : "Додати у Вибране");
+  });
 }
 
 function buildProductCard(product) {
@@ -67,13 +150,15 @@ function buildProductCard(product) {
     );
   });
 
+  const heartBtn = buildWishlistHeartButton(product, { variant: "card" });
+
   const mediaBox = el(
     "div",
     {
       className: "product-card__media",
       on: { click: openDetails },
     },
-    [img],
+    [img, heartBtn],
   );
 
   const sizesRow = el("div", { className: "zara-tile__sizes" });
@@ -155,6 +240,65 @@ function buildProductCard(product) {
   return el("article", { className: "product-card" }, [mediaBox, info]);
 }
 
+export function renderCategoryTabs() {
+  const categories = Array.isArray(state.categories) ? state.categories : [];
+  if (!categories.length) return;
+
+  const topCategories = categories.filter((c) => !c.parent_id);
+  const list = topCategories.length ? topCategories : categories;
+
+  const toolbarEl = document.getElementById("toolbar-categories");
+  if (toolbarEl) {
+    const tabs = [
+      el("button", {
+        className: state.activeCategory === "Усі" ? "category-tab is-active" : "category-tab",
+        text: "Усе",
+        dataset: { category: "Усі" },
+        attrs: { type: "button", role: "tab" },
+        on: { click: () => actions.selectCategory("Усі", false) },
+      }),
+      ...list.map((cat) =>
+        el("button", {
+          className:
+            state.activeCategory === cat.name ? "category-tab is-active" : "category-tab",
+          text: cat.name,
+          dataset: { category: cat.name },
+          attrs: { type: "button", role: "tab" },
+          on: { click: () => actions.selectCategory(cat.name, false) },
+        }),
+      ),
+    ];
+    toolbarEl.replaceChildren(...tabs);
+  }
+
+  const headerNav = document.getElementById("header-nav");
+  if (headerNav) {
+    const links = [
+      el("button", {
+        className:
+          state.activeCategory === "Усі" ? "header-nav__link is-active" : "header-nav__link",
+        text: "Усе",
+        dataset: { category: "Усі" },
+        attrs: { type: "button" },
+        on: { click: () => actions.selectCategory("Усі", true) },
+      }),
+      ...list.map((cat) =>
+        el("button", {
+          className:
+            state.activeCategory === cat.name
+              ? "header-nav__link is-active"
+              : "header-nav__link",
+          text: cat.name,
+          dataset: { category: cat.name },
+          attrs: { type: "button" },
+          on: { click: () => actions.selectCategory(cat.name, true) },
+        }),
+      ),
+    ];
+    headerNav.replaceChildren(...links);
+  }
+}
+
 export function renderCollectionPills() {
   const bar = document.getElementById("catalog-collections-bar");
   const container = document.getElementById("collection-pills");
@@ -228,14 +372,152 @@ export function renderCollectionPills() {
   container.replaceChildren(...pills);
 }
 
-function getSortedProducts(products) {
-  const copy = [...products];
-  if (state.sortBy === "price_asc") {
-    copy.sort((a, b) => getProductPriceRange(a).min - getProductPriceRange(b).min);
-  } else if (state.sortBy === "price_desc") {
-    copy.sort((a, b) => getProductPriceRange(b).min - getProductPriceRange(a).min);
+export function renderFacetControls() {
+  const facets = state.facets || {};
+  const filters = state.catalogFilters;
+
+  const sizeSelect = document.getElementById("facet-size");
+  if (sizeSelect) {
+    const sizes = Array.isArray(facets.sizes) ? facets.sizes : [];
+    const options = [
+      el("option", { text: "Усі розміри", attrs: { value: "" } }),
+      ...sizes.map((sz) =>
+        el("option", {
+          text: sz,
+          attrs: { value: sz, selected: filters.size === sz },
+        }),
+      ),
+    ];
+    sizeSelect.replaceChildren(...options);
+    sizeSelect.value = filters.size || "";
   }
-  return copy;
+
+  const colorSelect = document.getElementById("facet-color");
+  if (colorSelect) {
+    const colors = Array.isArray(facets.colors) ? facets.colors : [];
+    const options = [
+      el("option", { text: "Усі кольори", attrs: { value: "" } }),
+      ...colors.map((clr) =>
+        el("option", {
+          text: clr,
+          attrs: { value: clr, selected: filters.color === clr },
+        }),
+      ),
+    ];
+    colorSelect.replaceChildren(...options);
+    colorSelect.value = filters.color || "";
+  }
+
+  const locSelect = document.getElementById("facet-location");
+  if (locSelect) {
+    const locs =
+      Array.isArray(facets.locations) && facets.locations.length
+        ? facets.locations
+        : state.locations || [];
+    const options = [
+      el("option", { text: "Усі локації", attrs: { value: "" } }),
+      ...locs.map((loc) =>
+        el("option", {
+          text: loc.city ? `${loc.name} (${loc.city})` : loc.name,
+          attrs: {
+            value: String(loc.id),
+            selected: String(filters.location_id) === String(loc.id),
+          },
+        }),
+      ),
+    ];
+    locSelect.replaceChildren(...options);
+    locSelect.value = filters.location_id ? String(filters.location_id) : "";
+  }
+
+  const minPriceEl = document.getElementById("facet-min-price");
+  if (minPriceEl) {
+    if (document.activeElement !== minPriceEl) {
+      minPriceEl.value = filters.min_price !== "" ? String(filters.min_price) : "";
+    }
+    if (facets.min_price > 0) {
+      minPriceEl.placeholder = `Від ${Math.floor(facets.min_price)}`;
+    }
+  }
+
+  const maxPriceEl = document.getElementById("facet-max-price");
+  if (maxPriceEl) {
+    if (document.activeElement !== maxPriceEl) {
+      maxPriceEl.value = filters.max_price !== "" ? String(filters.max_price) : "";
+    }
+    if (facets.max_price > 0) {
+      maxPriceEl.placeholder = `До ${Math.ceil(facets.max_price)}`;
+    }
+  }
+
+  const inStockEl = document.getElementById("facet-in-stock");
+  if (inStockEl) {
+    inStockEl.checked = Boolean(filters.in_stock);
+  }
+
+  const sortSelect = document.getElementById("catalog-sort");
+  if (sortSelect) {
+    sortSelect.value = filters.sort || "default";
+  }
+
+  const resetBtn = document.getElementById("btn-reset-facets");
+  if (resetBtn) {
+    const hasActiveFilters = Boolean(
+      state.activeCategory !== "Усі" ||
+        state.activeCollection !== "Усі" ||
+        filters.size ||
+        filters.color ||
+        filters.min_price !== "" ||
+        filters.max_price !== "" ||
+        filters.in_stock ||
+        filters.location_id ||
+        filters.sort !== "default",
+    );
+    resetBtn.classList.toggle("is-active", hasActiveFilters);
+  }
+}
+
+export function renderPagination() {
+  const nav = document.getElementById("catalog-pagination");
+  if (!nav) return;
+
+  const { total = 0, page = 1, total_pages = 1 } = state.pagination || {};
+  if (total_pages <= 1) {
+    nav.hidden = true;
+    nav.replaceChildren();
+    return;
+  }
+
+  nav.hidden = false;
+
+  const prevBtn = el("button", {
+    className: "btn btn--subtle btn--sm",
+    text: "← Назад",
+    attrs: { type: "button", disabled: page <= 1 },
+    on: {
+      click: () => {
+        if (page > 1) actions.goToCatalogPage(page - 1);
+      },
+    },
+  });
+
+  const infoSpan = el("span", {
+    className: "catalog-pagination__info tabular",
+    text: `Стор. ${page} / ${total_pages} (усього ${total})`,
+  });
+
+  const nextBtn = el("button", {
+    className: "btn btn--subtle btn--sm",
+    text: "Далі →",
+    attrs: { type: "button", disabled: page >= total_pages },
+    on: {
+      click: () => {
+        if (page < total_pages) actions.goToCatalogPage(page + 1);
+      },
+    },
+  });
+
+  nav.replaceChildren(prevBtn, infoSpan, nextBtn);
 }
 
 export function renderCatalogGrid() {
@@ -259,24 +541,32 @@ export function renderCatalogGrid() {
     btn.classList.toggle("is-active", isActive);
   });
 
-  const sorted = getSortedProducts(state.products);
+  const list = state.products || [];
+  const totalCount =
+    state.pagination && Number.isFinite(Number(state.pagination.total))
+      ? Number(state.pagination.total)
+      : list.length;
+
   if (countEl) {
-    countEl.textContent = pluralizePositions(sorted.length).toUpperCase();
+    countEl.textContent = pluralizePositions(totalCount).toUpperCase();
   }
 
-  if (!sorted.length) {
+  renderFacetControls();
+  renderPagination();
+
+  if (!list.length) {
     const emptyNode = el("div", { className: "catalog-empty" }, [
       el("h3", {
         className: "catalog-empty__title",
-        text: "У цьому розділі наразі порожньо",
+        text: "За вибраними фільтрами моделей не знайдено",
       }),
       el("p", {
         className: "catalog-empty__copy",
-        text: "Оберіть іншу колекцію або категорію, або перегляньте всі доступні позиції.",
+        text: "Спробуйте змінити розмір, колір, ціну або скиньте фільтри, щоб переглянути весь каталог.",
       }),
       el("button", {
         className: "btn btn--outline",
-        text: "Показати всі позиції",
+        text: "Скинути фільтри",
         attrs: { type: "button" },
         on: {
           click: () => {
@@ -294,39 +584,132 @@ export function renderCatalogGrid() {
   }
 
   const fragment = document.createDocumentFragment();
-  for (const product of sorted) {
+  for (const product of list) {
     fragment.appendChild(buildProductCard(product));
   }
   grid.replaceChildren(fragment);
 }
 
-export function renderProductModal(productId, preferredVariantId = null) {
+export async function refreshProductModalDetail(product) {
+  if (!product || !product.slug) return;
+  const seq = ++pdpFetchSeq;
+  try {
+    const data = await api.getProductDetail(product.slug);
+    if (seq !== pdpFetchSeq) return;
+    if (state.activeOverlay !== "product" || Number(state.activeProductId) !== Number(product.id)) {
+      return;
+    }
+    const fresh = data?.product;
+    if (!fresh) return;
+    if (Array.isArray(data.lookbooks)) {
+      fresh.lookbooks = data.lookbooks;
+    }
+    activeFreshProduct = fresh;
+
+    // Keep cached arrays in sync with fresh stock & images
+    const updateArr = (arr) => {
+      const idx = arr.findIndex((p) => Number(p.id) === Number(fresh.id));
+      if (idx >= 0) arr[idx] = { ...arr[idx], ...fresh };
+    };
+    updateArr(state.products);
+    updateArr(state.allProducts);
+    updateArr(state.wishlistItems);
+
+    renderProductModal(fresh.id, state.activeVariantId, { freshProduct: fresh });
+  } catch {
+    // Keep rendering cached product silently if detail refresh fails.
+  }
+}
+
+export function renderProductModal(productId, preferredVariantId = null, { freshProduct = null } = {}) {
   const panel = document.getElementById("product-modal-panel");
   if (!panel) return;
 
-  const product = findProductById(productId);
+  let product = freshProduct;
+  if (!product && activeFreshProduct && Number(activeFreshProduct.id) === Number(productId)) {
+    product = activeFreshProduct;
+  }
+  if (!product) {
+    product = findProductById(productId);
+  }
   if (!product) return;
+
+  if (Number(activeModalProductId) !== Number(product.id)) {
+    activeModalProductId = product.id;
+    activeModalImageUrl = null;
+    if (!freshProduct) {
+      activeFreshProduct = null;
+    }
+  }
 
   state.activeProductId = product.id;
   const variants = product.variants || [];
-  let activeVariant =
-    variants.find((v) => v.id === preferredVariantId) ||
-    variants.find((v) => v.id === state.activeVariantId) ||
+  const activeVariant =
+    variants.find((v) => Number(v.id) === Number(preferredVariantId)) ||
+    variants.find((v) => Number(v.id) === Number(state.activeVariantId)) ||
     variants.find((v) => Number(v.total_available_qty || 0) > 0) ||
     variants[0];
 
   if (!activeVariant) return;
   state.activeVariantId = activeVariant.id;
 
-  const mediaCol = el("div", { className: "product-modal__media" }, [
-    el("img", {
-      className: "product-modal__img",
-      attrs: {
-        src: resolveProductImage(product),
-        alt: product.name,
-      },
-    }),
-  ]);
+  // Multi-photo gallery
+  const galleryUrls = getProductGalleryUrls(product);
+  if (!activeModalImageUrl || !galleryUrls.includes(activeModalImageUrl)) {
+    activeModalImageUrl = galleryUrls[0] || resolveProductImage(product);
+  }
+
+  const mainImg = el("img", {
+    className: "product-modal__img",
+    attrs: {
+      src: activeModalImageUrl,
+      alt: product.name,
+    },
+  });
+
+  const mediaChildren = [el("div", { className: "product-modal__stage" }, [mainImg])];
+
+  if (galleryUrls.length > 1) {
+    const thumbButtons = galleryUrls.map((url, idx) => {
+      const thumbBtn = el(
+        "button",
+        {
+          className: url === activeModalImageUrl ? "pdp-thumb is-active" : "pdp-thumb",
+          attrs: {
+            type: "button",
+            "aria-label": `Фото ${idx + 1} з ${galleryUrls.length}`,
+          },
+          on: {
+            click: () => {
+              activeModalImageUrl = url;
+              mainImg.src = url;
+              thumbButtons.forEach((b) => b.classList.remove("is-active"));
+              thumbBtn.classList.add("is-active");
+            },
+          },
+        },
+        [
+          el("img", {
+            className: "pdp-thumb__img",
+            attrs: { src: url, alt: `${product.name} — ракурс ${idx + 1}` },
+          }),
+        ],
+      );
+      return thumbBtn;
+    });
+    mediaChildren.push(el("div", { className: "pdp-thumbs" }, thumbButtons));
+  }
+
+  const mediaCol = el(
+    "div",
+    {
+      className:
+        galleryUrls.length > 1
+          ? "product-modal__media product-modal__media--gallery"
+          : "product-modal__media",
+    },
+    mediaChildren,
+  );
 
   const topbar = el("div", { className: "product-modal__topbar" }, [
     el("span", {
@@ -374,22 +757,33 @@ export function renderProductModal(productId, preferredVariantId = null) {
   const metaRow = el("div", { className: "pdp-meta-row" }, metaChildren);
 
   const variantTiles = variants.map((v) => {
-    const isSelected = v.id === activeVariant.id;
+    const isSelected = Number(v.id) === Number(activeVariant.id);
+    const avail = Number(v.total_available_qty || 0);
+    const tileClasses = ["variant-tile"];
+    if (isSelected) tileClasses.push("is-selected");
+    if (avail <= 0) tileClasses.push("variant-btn--oos");
+
     return el(
       "button",
       {
-        className: isSelected ? "variant-tile is-selected" : "variant-tile",
-        attrs: { type: "button" },
+        className: tileClasses.join(" "),
+        attrs: {
+          type: "button",
+          title: avail > 0 ? `${v.size} · ${v.color} (${avail} шт.)` : "Немає в наявності",
+        },
         on: {
           click: () => {
             state.activeVariantId = v.id;
-            renderProductModal(product.id, v.id);
+            renderProductModal(product.id, v.id, { freshProduct: product });
           },
         },
       },
       [
         el("span", { className: "variant-tile__size", text: v.size }),
-        el("span", { className: "variant-tile__color", text: v.color }),
+        el("span", {
+          className: "variant-tile__color",
+          text: avail > 0 ? v.color : `${v.color} · немає`,
+        }),
       ],
     );
   });
@@ -411,6 +805,9 @@ export function renderProductModal(productId, preferredVariantId = null) {
       click: () => actions.quickAddVariant(activeVariant, addBtn),
     },
   });
+
+  const pdpHeartBtn = buildWishlistHeartButton(product, { variant: "pdp" });
+  const ctaRow = el("div", { className: "pdp-cta-row" }, [addBtn, pdpHeartBtn]);
 
   const locationLookup = new Map(state.locations.map((l) => [l.id, l]));
   const stockRows = (activeVariant.locations || []).map((loc) => {
@@ -479,6 +876,43 @@ export function renderProductModal(productId, preferredVariantId = null) {
     el("div", { className: "stock-matrix__list" }, stockRows),
   ]);
 
+  const lookbooks = Array.isArray(product.lookbooks) ? product.lookbooks : [];
+  const lookbooksBlock = lookbooks.length
+    ? el("div", { className: "pdp-lookbooks" }, [
+        el("span", { className: "micro-label", text: "В образах Lookbook" }),
+        el(
+          "div",
+          { className: "pdp-lookbooks__list" },
+          lookbooks.map((lb) => {
+            const thumb = isValidImageUrl(lb.image_url)
+              ? el("img", {
+                  className: "pdp-lookbook-chip__img",
+                  attrs: { src: lb.image_url, alt: lb.title || lb.code },
+                })
+              : null;
+            return el(
+              "button",
+              {
+                className: "pdp-lookbook-chip",
+                attrs: { type: "button" },
+                on: { click: () => actions.openLookOverlay(lb.id) },
+              },
+              [
+                thumb,
+                el("div", { className: "pdp-lookbook-chip__meta" }, [
+                  el("span", { className: "micro-label", text: lb.code || "LOOK" }),
+                  el("span", {
+                    className: "pdp-lookbook-chip__title",
+                    text: `${lb.title || lb.code} ↗`,
+                  }),
+                ]),
+              ],
+            );
+          }),
+        ),
+      ])
+    : null;
+
   const pdpCollections =
     Array.isArray(product.collections) && product.collections.length
       ? el(
@@ -500,8 +934,9 @@ export function renderProductModal(productId, preferredVariantId = null) {
     metaRow,
     el("p", { className: "pdp-description", text: product.description || "" }),
     variantBlock,
-    addBtn,
+    ctaRow,
     stockMatrix,
+    lookbooksBlock,
   ]);
 
   const detailCol = el("div", { className: "product-modal__detail" }, [
@@ -603,6 +1038,12 @@ export async function runLiveSearch(query) {
   const resultsEl = document.getElementById("search-results");
   if (!meta || !resultsEl) return;
 
+  const seq = ++searchSeq;
+  if (searchAbortController) {
+    searchAbortController.abort();
+  }
+  searchAbortController = new AbortController();
+
   meta.replaceChildren(
     el("span", {
       className: "micro-label",
@@ -611,7 +1052,12 @@ export async function runLiveSearch(query) {
   );
 
   try {
-    const data = await api.getProducts({ q: clean, category: "Усі" });
+    const data = await api.getProducts(
+      { q: clean, category: "Усі", limit: 50 },
+      { signal: searchAbortController.signal },
+    );
+    if (seq !== searchSeq) return;
+
     const list = data.products || [];
     meta.replaceChildren(
       el("span", {
@@ -658,6 +1104,7 @@ export async function runLiveSearch(query) {
     }
     resultsEl.replaceChildren(fragment);
   } catch (err) {
+    if (err?.name === "AbortError" || seq !== searchSeq) return;
     meta.replaceChildren(
       el("span", { className: "inline-error", text: err.message }),
     );
@@ -669,7 +1116,9 @@ function bindToolbarEvents() {
   if (sortSelect) {
     sortSelect.addEventListener("change", () => {
       state.sortBy = sortSelect.value;
-      renderCatalogGrid();
+      state.catalogFilters.sort = sortSelect.value;
+      state.catalogFilters.page = 1;
+      actions.applyCatalogFilters();
     });
   }
 
@@ -678,6 +1127,57 @@ function bindToolbarEvents() {
       persistViewDensity(Number(btn.dataset.density));
       renderCatalogGrid();
     });
+  });
+}
+
+function bindFacetEvents() {
+  const sizeSelect = document.getElementById("facet-size");
+  sizeSelect?.addEventListener("change", () => {
+    state.catalogFilters.size = sizeSelect.value;
+    state.catalogFilters.page = 1;
+    actions.applyCatalogFilters();
+  });
+
+  const colorSelect = document.getElementById("facet-color");
+  colorSelect?.addEventListener("change", () => {
+    state.catalogFilters.color = colorSelect.value;
+    state.catalogFilters.page = 1;
+    actions.applyCatalogFilters();
+  });
+
+  const locSelect = document.getElementById("facet-location");
+  locSelect?.addEventListener("change", () => {
+    state.catalogFilters.location_id = locSelect.value;
+    state.catalogFilters.page = 1;
+    actions.applyCatalogFilters();
+  });
+
+  const inStockEl = document.getElementById("facet-in-stock");
+  inStockEl?.addEventListener("change", () => {
+    state.catalogFilters.in_stock = inStockEl.checked;
+    state.catalogFilters.page = 1;
+    actions.applyCatalogFilters();
+  });
+
+  const minPriceEl = document.getElementById("facet-min-price");
+  const maxPriceEl = document.getElementById("facet-max-price");
+
+  const schedulePriceFetch = () => {
+    window.clearTimeout(priceDebounceTimer);
+    priceDebounceTimer = window.setTimeout(() => {
+      state.catalogFilters.min_price = minPriceEl?.value.trim() || "";
+      state.catalogFilters.max_price = maxPriceEl?.value.trim() || "";
+      state.catalogFilters.page = 1;
+      actions.applyCatalogFilters();
+    }, 320);
+  };
+
+  minPriceEl?.addEventListener("input", schedulePriceFetch);
+  maxPriceEl?.addEventListener("input", schedulePriceFetch);
+
+  const resetBtn = document.getElementById("btn-reset-facets");
+  resetBtn?.addEventListener("click", () => {
+    actions.resetCatalogFilters();
   });
 }
 

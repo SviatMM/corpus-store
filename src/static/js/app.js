@@ -4,7 +4,7 @@
  * quick-add locks, session validation with silent refresh, and cross-module state sync.
  */
 
-import { initAccount, renderAccountDrawer } from "./account.js";
+import { initAccount, renderAccountDrawer, stopReservationCountdown } from "./account.js";
 import { initAdmin, loadAdminTabData } from "./admin.js";
 import { api, setSessionExpiredHandler } from "./api.js";
 import {
@@ -16,11 +16,15 @@ import {
 } from "./cart.js";
 import {
   initCatalog,
+  refreshProductModalDetail,
   renderBoutiquesBand,
   renderCatalogGrid,
+  renderCategoryTabs,
   renderCollectionPills,
+  renderFacetControls,
   renderProductModal,
   runLiveSearch,
+  syncWishlistHearts,
 } from "./catalog.js";
 import {
   closeActiveCheckoutDropdown,
@@ -33,6 +37,7 @@ import { initGate } from "./gate.js";
 import { initLookbook, renderLookbookMosaic, renderLookOverlay } from "./lookbook.js";
 import {
   clearAuthSession,
+  findProductById,
   hasBackofficeAccess,
   isAdminUser,
   isCatalogEditorUser,
@@ -47,6 +52,7 @@ import {
 import { initStudio, loadStudioOverview } from "./studio.js";
 
 const quickAddLocks = new Set();
+const wishlistLocks = new Set();
 let lookbookRenderedOnce = false;
 
 function updateHeaderScrollState() {
@@ -91,11 +97,15 @@ function updateHeaderUI() {
   if (cartBtn) {
     cartBtn.textContent = `Кошик (${getCartItemCount()})`;
   }
+  syncWishlistHearts();
 }
 
 function applyOverlayDom(name) {
   if (state.activeOverlay === "checkout" && name !== "checkout") {
     stopBankPolling();
+  }
+  if (state.activeOverlay === "account" && name !== "account") {
+    stopReservationCountdown();
   }
   state.activeOverlay = name;
   const backdrop = document.getElementById("backdrop");
@@ -147,18 +157,42 @@ async function fetchCatalog(
 ) {
   state.activeCategory = category;
   state.activeCollection = collection || "Усі";
+  const filters = state.catalogFilters;
+
   try {
-    const isUnfiltered = category === "Усі" && state.activeCollection === "Усі";
-    const needAll = !isUnfiltered && (forceAll || !state.allProducts.length);
+    const needAll = forceAll || !state.allProducts.length;
     const [filteredRes, allRes] = await Promise.all([
-      api.getProducts({ category, collection: state.activeCollection }),
-      needAll ? api.getProducts({ category: "Усі", collection: "" }) : Promise.resolve(null),
+      api.getProducts({
+        category,
+        collection: state.activeCollection,
+        size: filters.size,
+        color: filters.color,
+        min_price: filters.min_price,
+        max_price: filters.max_price,
+        in_stock: filters.in_stock,
+        location_id: filters.location_id,
+        sort: filters.sort || "default",
+        page: filters.page || 1,
+        limit: filters.limit || 12,
+      }),
+      needAll
+        ? api.getProducts({ category: "Усі", collection: "", page: 1, limit: 100 })
+        : Promise.resolve(null),
     ]);
+
     state.products = filteredRes.products || [];
-    if (isUnfiltered) {
-      state.allProducts = state.products;
-    } else if (allRes) {
+    state.pagination = {
+      total: Number(filteredRes.total ?? state.products.length),
+      page: Number(filteredRes.page ?? filters.page ?? 1),
+      total_pages: Number(filteredRes.total_pages ?? 1),
+    };
+    if (filteredRes.facets) {
+      state.facets = filteredRes.facets;
+    }
+    if (allRes) {
       state.allProducts = allRes.products || [];
+    } else if (!state.allProducts.length) {
+      state.allProducts = state.products;
     }
 
     if (!lookbookRenderedOnce || forceAll) {
@@ -166,6 +200,7 @@ async function fetchCatalog(
       lookbookRenderedOnce = true;
     }
     renderCollectionPills();
+    renderFacetControls();
     renderCatalogGrid();
     if (state.activeOverlay === "product" && state.activeProductId) {
       renderProductModal(state.activeProductId, state.activeVariantId);
@@ -180,10 +215,12 @@ async function fetchCatalog(
 
 async function refreshAll({
   catalog = false,
+  categories = false,
   collections = false,
   lookbooks = false,
   cart = false,
   orders = false,
+  wishlist = false,
   supply = false,
   dbStats = false,
   addresses = false,
@@ -193,6 +230,17 @@ async function refreshAll({
 
   let activeCollectionReset = false;
 
+  if (categories || catalog) {
+    tasks.push(
+      api
+        .getCategories()
+        .then((res) => {
+          state.categories = res.categories || [];
+          renderCategoryTabs();
+        })
+        .catch(() => {}),
+    );
+  }
   if (collections || catalog) {
     tasks.push(
       api
@@ -240,6 +288,18 @@ async function refreshAll({
         .getOrders()
         .then((res) => {
           state.orders = res.orders || [];
+        })
+        .catch(() => {}),
+    );
+  }
+  if (wishlist && state.accessToken) {
+    tasks.push(
+      api
+        .getWishlist()
+        .then((res) => {
+          state.wishlistItems = res.items || [];
+          state.wishlistIds = new Set((res.product_ids || []).map(Number));
+          syncWishlistHearts();
         })
         .catch(() => {}),
     );
@@ -303,9 +363,14 @@ const actions = {
     const canReturnToParent =
       state.activeOverlay === "look" ||
       state.activeOverlay === "cart" ||
-      state.activeOverlay === "search";
+      state.activeOverlay === "search" ||
+      state.activeOverlay === "account";
+    const cached = findProductById(productId);
     renderProductModal(productId, variantId);
     setOverlay("product", { pushParent: canReturnToParent });
+    if (cached && cached.slug) {
+      refreshProductModalDetail(cached);
+    }
   },
 
   openLookOverlay(lookId) {
@@ -350,12 +415,14 @@ const actions = {
     } else {
       await refreshAll({
         orders: safeTab === "orders" && !isMerchandiserUser(),
+        wishlist: safeTab === "wishlist" && !isMerchandiserUser(),
         addresses: safeTab === "profile",
       });
     }
   },
 
   async selectCategory(category, scrollToCatalog = false) {
+    state.catalogFilters.page = 1;
     await fetchCatalog(category, { collection: state.activeCollection });
     if (scrollToCatalog) {
       document.getElementById("catalog")?.scrollIntoView({ behavior: "smooth" });
@@ -363,14 +430,92 @@ const actions = {
   },
 
   async selectCollection(collectionSlug, scrollToCatalog = false) {
+    state.catalogFilters.page = 1;
     await fetchCatalog(state.activeCategory, { collection: collectionSlug || "Усі" });
     if (scrollToCatalog) {
       document.getElementById("catalog")?.scrollIntoView({ behavior: "smooth" });
     }
   },
 
+  async applyCatalogFilters() {
+    await fetchCatalog(state.activeCategory, { collection: state.activeCollection });
+  },
+
+  async goToCatalogPage(nextPage) {
+    state.catalogFilters.page = Math.max(1, Number(nextPage || 1));
+    await fetchCatalog(state.activeCategory, { collection: state.activeCollection });
+    document.getElementById("catalog")?.scrollIntoView({ behavior: "smooth" });
+  },
+
   async resetCatalogFilters() {
+    state.sortBy = "default";
+    state.catalogFilters = {
+      size: "",
+      color: "",
+      min_price: "",
+      max_price: "",
+      in_stock: false,
+      location_id: "",
+      sort: "default",
+      page: 1,
+      limit: 12,
+    };
     await fetchCatalog("Усі", { collection: "Усі" });
+  },
+
+  async toggleWishlist(product, triggerBtn = null) {
+    if (!product || !product.id) return;
+    if (!state.accessToken) {
+      showToast("Увійдіть в акаунт, щоб зберігати у Вибране", {
+        actionLabel: "Увійти",
+        onAction: () => actions.openAccount("profile"),
+      });
+      return;
+    }
+
+    const pid = Number(product.id);
+    if (wishlistLocks.has(pid)) return;
+    wishlistLocks.add(pid);
+    if (triggerBtn) triggerBtn.disabled = true;
+
+    const wasSaved = state.wishlistIds.has(pid);
+    try {
+      const res = wasSaved ? await api.removeWishlist(pid) : await api.addWishlist(pid);
+      const nextIds = Array.isArray(res?.product_ids) ? res.product_ids.map(Number) : [];
+      state.wishlistIds = new Set(nextIds);
+
+      if (wasSaved) {
+        state.wishlistItems = state.wishlistItems.filter((item) => Number(item.id) !== pid);
+        showToast("Видалено з Вибраного");
+      } else {
+        if (!state.wishlistItems.some((item) => Number(item.id) === pid)) {
+          state.wishlistItems = [product, ...state.wishlistItems];
+        }
+        api
+          .getWishlist()
+          .then((fresh) => {
+            state.wishlistItems = fresh.items || state.wishlistItems;
+            state.wishlistIds = new Set((fresh.product_ids || []).map(Number));
+            syncWishlistHearts();
+            if (state.activeOverlay === "account") renderAccountDrawer();
+          })
+          .catch(() => {});
+        showToast("Додано у Вибране", {
+          actionLabel: "Вибране",
+          onAction: () => actions.openAccount("wishlist"),
+        });
+      }
+
+      syncWishlistHearts();
+      if (state.activeOverlay === "account") {
+        renderAccountDrawer();
+      }
+    } catch (err) {
+      showToast(err.message || "Не вдалося оновити Вибране", { type: "error" });
+    } finally {
+      wishlistLocks.delete(pid);
+      if (triggerBtn) triggerBtn.disabled = false;
+    }
   },
 
   async quickAddVariant(variant, triggerBtn = null) {
@@ -552,13 +697,17 @@ async function bootstrap() {
   bindGlobalEvents();
   updateHeaderScrollState();
 
-  const [, locRes] = await Promise.all([
+  const [, locRes, catRes] = await Promise.all([
     validateExistingSession(),
     api.getLocations().catch(() => ({ locations: [] })),
-    fetchCatalog("Усі", { collection: "Усі" }),
+    api.getCategories().catch(() => ({ categories: [] })),
+    fetchCatalog("Усі", { collection: "Усі", forceAll: true }),
   ]);
 
   state.locations = locRes.locations || [];
+  state.categories = catRes.categories || [];
+  renderCategoryTabs();
+  renderFacetControls();
   renderBoutiquesBand();
   updateHeaderUI();
 
@@ -567,6 +716,7 @@ async function bootstrap() {
     lookbooks: true,
     cart: true,
     orders: Boolean(state.accessToken) && !isMerchandiserUser(),
+    wishlist: Boolean(state.accessToken) && !isMerchandiserUser(),
   });
   renderCartDrawer();
   updateHeaderUI();

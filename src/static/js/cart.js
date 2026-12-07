@@ -47,7 +47,7 @@ function resolveVariantStockForMode(variant, mode, pickupLocationId) {
   return Number(variant.total_available_qty ?? 0);
 }
 
-function buildGuestCartSnapshot() {
+function buildGuestCartSnapshot(promoValidation = null) {
   const stored = readGuestCart();
   const catalogEntries = getAllCatalogVariants();
   const byVarId = new Map(catalogEntries.map((entry) => [entry.variant.id, entry]));
@@ -84,22 +84,16 @@ function buildGuestCartSnapshot() {
   let discount = 0;
   let activePromo = null;
   let promoError = null;
-  const GUEST_PROMOS = {
-    CORPUS10: { type: "percent", value: 10, min: 2000 },
-    SUTURA500: { type: "fixed", value: 500, min: 4000 },
-    LOT004: { type: "percent", value: 15, min: 10000 },
-    TERRAE1000: { type: "fixed", value: 1000, min: 15000 },
-  };
-  if (promoCode) {
-    const rule = GUEST_PROMOS[promoCode];
-    if (!rule) {
-      promoError = `Промокод «${promoCode}» не знайдено`;
-    } else if (subtotal < rule.min) {
-      promoError = `Промокод ${promoCode} діє для замовлень від ${formatUAH(rule.min)}`;
+
+  if (promoCode && items.length > 0 && promoValidation) {
+    if (promoValidation.valid) {
+      discount = Number(promoValidation.discount_amount || 0);
+      activePromo = promoValidation.code || promoCode;
+      promoError = null;
     } else {
-      discount =
-        rule.type === "percent" ? Math.round((subtotal * rule.value) / 100) : rule.value;
-      activePromo = promoCode;
+      discount = 0;
+      activePromo = null;
+      promoError = promoValidation.error || `Промокод «${promoCode}» недійсний`;
     }
   }
 
@@ -160,11 +154,38 @@ export async function syncGuestCartToServer() {
   return { failed: failedItems };
 }
 
-export async function refreshCart() {
+export async function refreshCart({ fromUserPromoAction = false } = {}) {
   if (!state.accessToken) {
-    state.cart = buildGuestCartSnapshot();
+    const baseSnapshot = buildGuestCartSnapshot(null);
+    const promoCode = (state.promoInput || "").trim().toUpperCase();
+    let promoValidation = null;
+
+    if (promoCode && baseSnapshot.items.length > 0) {
+      try {
+        promoValidation = await api.validatePromo(promoCode, baseSnapshot.subtotal);
+      } catch (err) {
+        promoValidation = {
+          valid: false,
+          code: promoCode,
+          discount_amount: 0,
+          error: err?.message || `Промокод «${promoCode}» недійсний`,
+        };
+      }
+    }
+
+    state.cart = buildGuestCartSnapshot(promoValidation);
     renderCartDrawer();
     actions?.updateHeaderUI();
+
+    if (fromUserPromoAction && promoCode) {
+      if (state.cart.promo_error) {
+        showToast(state.cart.promo_error, { type: "error" });
+      } else if (state.cart.promo_code) {
+        showToast(
+          `Промокод ${state.cart.promo_code}: −${formatUAH(state.cart.discount_amount)}`,
+        );
+      }
+    }
     return;
   }
 
@@ -188,6 +209,15 @@ export async function refreshCart() {
       promo_code: data.promo_code || null,
       promo_error: data.promo_error || null,
     };
+    if (fromUserPromoAction && state.promoInput) {
+      if (state.cart.promo_error) {
+        showToast(state.cart.promo_error, { type: "error" });
+      } else if (state.cart.promo_code) {
+        showToast(
+          `Промокод ${state.cart.promo_code}: −${formatUAH(state.cart.discount_amount)}`,
+        );
+      }
+    }
   } catch (err) {
     if (err.status !== 401) {
       showToast(err.message, { type: "error" });
@@ -419,7 +449,7 @@ export function renderCartDrawer() {
 
   const applyPromo = async () => {
     persistPromoInput(promoInput.value);
-    await refreshCart();
+    await refreshCart({ fromUserPromoAction: true });
   };
 
   const promoBlock = el("div", { className: "section-block" }, [
