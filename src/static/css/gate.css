@@ -1,0 +1,243 @@
+/* ==========================================================================
+   CORPUS TERRAE · 2000s Archival 10fps Video Entry Gate
+   Orto Parisi × 2000s Welcome Profile Selector (Click-to-Enter)
+   ========================================================================== */
+
+body.gate-locked {
+  overflow: hidden;
+}
+
+.entry-gate {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-gate);
+  background-color: #0d0c0b;
+  color: #ebe2d4;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  overflow: hidden;
+  opacity: 1;
+  visibility: visible;
+  transition:
+    opacity 520ms var(--ease-editorial),
+    visibility 520ms var(--ease-editorial);
+}
+
+.entry-gate.is-dismissed {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.entry-gate__video-source {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.entry-gate__canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  z-index: 0;
+}
+
+.entry-gate__vignette {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background:
+    radial-gradient(
+      ellipse at center,
+      rgba(13, 12, 11, 0.16) 0%,
+      rgba(13, 12, 11, 0.54) 68%,
+      rgba(8, 7, 6, 0.88) 100%
+    ),
+    repeating-linear-gradient(
+      to bottom,
+      rgba(0, 0, 0, 0.16) 0px,
+      rgba(0, 0, 0, 0.16) 1px,
+      transparent 1px,
+      transparent 3px
+    );
+}
+
+.entry-gate__top {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 22px var(--container-pad);
+}
+
+.entry-gate__stamp {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: rgba(235, 226, 212, 0.72);
+}
+
+.entry-gate__play {
+  font-family: var(--font-serif);
+  font-size: 20px;
+  font-weight: 300;
+  letter-spacing: 0.1em;
+  text-transform: lowercase;
+  color: rgba(235, 226, 212, 0.88);
+  padding: 4px 8px;
+  border: 1px solid transparent;
+  transition:
+    color var(--dur-fast) ease,
+    border-color var(--dur-fast) ease;
+}
+
+.entry-gate__play:hover {
+  color: #ffffff;
+  border-color: rgba(235, 226, 212, 0.35);
+}
+
+.entry-gate__center {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 0 20px;
+  margin: auto 0;
+}
+
+.entry-gate__sutura {
+  width: 34px;
+  height: 26px;
+  margin-bottom: 14px;
+  color: #ebe2d4;
+  opacity: 0.92;
+}
+
+.entry-gate__title {
+  font-family: var(--font-serif);
+  font-size: clamp(32px, 5.4vw, 64px);
+  font-weight: 400;
+  letter-spacing: 0.28em;
+  line-height: 1.05;
+  text-transform: uppercase;
+  color: #f0e8da;
+  text-shadow: 0 2px 24px rgba(0, 0, 0, 0.82);
+  padding-left: 0.28em;
+}
+
+.entry-gate__rule {
+  width: min(680px, 86vw);
+  height: 1px;
+  margin: 18px 0 20px;
+  background-color: rgba(235, 226, 212, 0.72);
+  box-shadow: 0 1px 12px rgba(0, 0, 0, 0.65);
+}
+
+.entry-gate__enter {
+  font-family: var(--font-serif);
+  font-size: clamp(24px, 2.8vw, 34px);
+  font-weight: 300;
+  letter-spacing: 0.26em;
+  text-transform: lowercase;
+  color: #f0e8da;
+  padding: 8px 28px 10px calc(28px + 0.26em);
+  border: 1px solid rgba(235, 226, 212, 0.32);
+  background-color: rgba(13, 12, 11, 0.42);
+  backdrop-filter: blur(4px);
+  transition:
+    background-color var(--dur-base) var(--ease-editorial),
+    color var(--dur-base) var(--ease-editorial),
+    border-color var(--dur-base) var(--ease-editorial),
+    transform var(--dur-fast) ease;
+}
+
+.entry-gate__enter:hover,
+.entry-gate__enter:focus-visible {
+  background-color: #eae1d3;
+  color: #121110;
+  border-color: #eae1d3;
+}
+
+.entry-gate__enter:active {
+  transform: scale(0.985);
+}
+
+/* 2000s Windows Welcome Profile Selector Strip */
+.entry-gate__profiles {
+  margin-top: 26px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.gate-profile {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgba(235, 226, 212, 0.68);
+  background-color: rgba(13, 12, 11, 0.58);
+  border: 1px solid rgba(235, 226, 212, 0.2);
+  transition:
+    border-color var(--dur-fast) ease,
+    color var(--dur-fast) ease,
+    background-color var(--dur-fast) ease;
+}
+
+.gate-profile:hover {
+  color: #f0e8da;
+  border-color: rgba(235, 226, 212, 0.48);
+}
+
+.gate-profile.is-selected {
+  color: #f0e8da;
+  border-color: rgba(235, 226, 212, 0.72);
+  background-color: rgba(235, 226, 212, 0.12);
+}
+
+.gate-profile__dot {
+  width: 6px;
+  height: 6px;
+  background-color: currentColor;
+}
+
+.entry-gate__bottom {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px var(--container-pad);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: rgba(235, 226, 212, 0.56);
+}
+
+@media (max-width: 640px) {
+  .entry-gate__bottom {
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 6px;
+  }
+}

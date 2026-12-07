@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="uk">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>CORPUS TERRAE</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@300;400;500;600&family=Inter:wght@300;400;500;600&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/static/css/tokens.css" />
+    <link rel="stylesheet" href="/static/css/gate.css" />
+    <link rel="stylesheet" href="/static/css/layout.css" />
+    <link rel="stylesheet" href="/static/css/lookbook.css" />
+    <link rel="stylesheet" href="/static/css/drawers.css" />
+    <link rel="stylesheet" href="/static/css/checkout.css" />
+  </head>
+  <body class="gate-locked">
+    <section id="entry-gate" class="entry-gate" role="dialog" aria-modal="true" aria-label="CORPUS TERRAE">
+      <video
+        id="gate-video"
+        class="entry-gate__video-source"
+        src="/static/assets/video/ascent-night.mp4"
+        muted
+        loop
+        playsinline
+        autoplay
+        preload="auto"
+      ></video>
+      <canvas id="gate-canvas" class="entry-gate__canvas" aria-hidden="true"></canvas>
+      <div class="entry-gate__vignette" aria-hidden="true"></div>
+
+      <div class="entry-gate__top">
+        <span class="entry-gate__stamp">LOT 004 · MMIV</span>
+        <button type="button" id="btn-gate-toggle" class="entry-gate__play" aria-label="Пауза або відтворення">
+          pause
+        </button>
+      </div>
+
+      <div class="entry-gate__center">
+        <svg class="entry-gate__sutura" viewBox="0 0 140 100" aria-hidden="true">
+          <line x1="70" y1="10" x2="70" y2="90" stroke="currentColor" stroke-width="5" stroke-linecap="square" />
+          <line x1="46" y1="30" x2="94" y2="27" stroke="currentColor" stroke-width="4" stroke-linecap="square" />
+          <line x1="40" y1="50" x2="100" y2="50" stroke="currentColor" stroke-width="4" stroke-linecap="square" />
+          <line x1="50" y1="71" x2="90" y2="74" stroke="currentColor" stroke-width="4" stroke-linecap="square" />
+        </svg>
+        <h1 class="entry-gate__title">CORPUS TERRAE</h1>
+        <div class="entry-gate__rule" aria-hidden="true"></div>
+        <button type="button" id="btn-gate-enter" class="entry-gate__enter">enter</button>
+      </div>
+
+      <div class="entry-gate__bottom">
+        <span>CORPUS TERRAE</span>
+        <span>KYIV · LVIV · ODESA · KHARKIV</span>
+      </div>
+    </section>
+
+    <header id="site-header" class="site-header" role="banner">
+      <div class="header-left">
+        <a href="#top" id="brand-home" class="wordmark-lockup" aria-label="CORPUS TERRAE">
+          <svg class="sutura-mark" viewBox="0 0 140 100" aria-hidden="true">
+            <line x1="70" y1="10" x2="70" y2="90" stroke="currentColor" stroke-width="6" stroke-linecap="square" />
+            <line x1="46" y1="30" x2="94" y2="27" stroke="currentColor" stroke-width="5" stroke-linecap="square" />
+            <line x1="40" y1="50" x2="100" y2="50" stroke="currentColor" stroke-width="5" stroke-linecap="square" />
+            <line x1="50" y1="71" x2="90" y2="74" stroke="currentColor" stroke-width="5" stroke-linecap="square" />
+          </svg>
+          <span class="wordmark">CORPUS TERRAE</span>
+        </a>
+        <nav id="header-nav" class="header-nav" aria-label="Категорії">
+          <button type="button" class="header-nav__link is-active" data-category="Усі">Усі</button>
+          <button type="button" class="header-nav__link" data-category="Верхній одяг">Верхній одяг</button>
+          <button type="button" class="header-nav__link" data-category="Штани">Штани</button>
+          <button type="button" class="header-nav__link" data-category="Трикотаж і Топи">Трикотаж</button>
+          <button type="button" class="header-nav__link" data-category="Взуття">Взуття</button>
+          <button type="button" class="header-nav__link" data-category="Аксесуари">Аксесуари</button>
+        </nav>
+      </div>
+      <div class="header-right">
+        <button type="button" id="btn-open-staff" class="header-action header-action--staff" hidden>
+          Панель магазину
+        </button>
+        <button type="button" id="btn-open-search" class="header-action">Пошук</button>
+        <button type="button" id="btn-open-account" class="header-action">Увійти</button>
+        <button type="button" id="btn-open-cart" class="header-action header-action--bag">Кошик (0)</button>
+      </div>
+    </header>
+
+    <main id="top">
+      <section class="archive-opener" aria-label="Lot 004">
+        <div class="archive-opener__left">
+          <span class="micro-label">LOT 004</span>
+          <h2 class="archive-opener__title">Колекція</h2>
+        </div>
+        <div class="archive-opener__meta">
+          <span>SUTURA · MMIV</span>
+        </div>
+      </section>
+
+      <section id="lookbook" class="lookbook-section" aria-label="Образи">
+        <div id="lookbook-mosaic" class="lookbook-mosaic"></div>
+      </section>
+
+      <section id="catalog" class="catalog-section" aria-label="Каталог">
+        <div id="catalog-collections-bar" class="collections-bar" hidden>
+          <span class="micro-label collections-bar__label">Колекції</span>
+          <div id="collection-pills" class="collection-pills" role="tablist" aria-label="Фільтр за колекцією"></div>
+        </div>
+        <div class="catalog-toolbar">
+          <div class="toolbar-left">
+            <div id="toolbar-categories" class="category-tabs" role="tablist">
+              <button type="button" class="category-tab is-active" data-category="Усі">Усі</button>
+              <button type="button" class="category-tab" data-category="Верхній одяг">Верхній одяг</button>
+              <button type="button" class="category-tab" data-category="Штани">Штани</button>
+              <button type="button" class="category-tab" data-category="Трикотаж і Топи">Трикотаж і Топи</button>
+              <button type="button" class="category-tab" data-category="Взуття">Взуття</button>
+              <button type="button" class="category-tab" data-category="Аксесуари">Аксесуари</button>
+            </div>
+            <span id="catalog-count" class="catalog-count tabular"></span>
+          </div>
+          <div class="toolbar-right">
+            <label class="sort-control" for="catalog-sort">
+              <span class="micro-label">Сортування</span>
+              <select id="catalog-sort" class="select sort-control__select">
+                <option value="default">За замовчуванням</option>
+                <option value="price_asc">Спочатку дешевші</option>
+                <option value="price_desc">Спочатку дорожчі</option>
+              </select>
+            </label>
+            <div class="view-toggle" role="group" aria-label="Сітка">
+              <span class="view-toggle__label">Сітка</span>
+              <button type="button" id="btn-view-4" class="view-toggle__btn" data-density="4" aria-pressed="false">
+                <span>4</span>
+              </button>
+              <button type="button" id="btn-view-6" class="view-toggle__btn is-active" data-density="6" aria-pressed="true">
+                <span>6</span>
+              </button>
+            </div>
+          </div>
+        </div>
+        <div class="catalog-grid-wrap">
+          <div id="product-grid" class="product-grid" aria-live="polite"></div>
+        </div>
+      </section>
+
+      <section id="boutiques" class="boutiques-section" aria-label="Простори">
+        <div class="boutiques-header">
+          <div>
+            <span class="micro-label">Простори</span>
+            <h2 class="boutiques-header__title">Київ · Львів · Одеса · Харків</h2>
+          </div>
+          <span class="boutiques-header__note">Самовивіз · 0 UAH</span>
+        </div>
+        <div id="boutiques-grid" class="boutiques-grid"></div>
+        <div id="warehouse-strip" class="warehouse-strip"></div>
+      </section>
+    </main>
+
+    <footer id="site-footer" class="site-footer">
+      <div class="footer-grid">
+        <div>
+          <span class="wordmark-lockup">
+            <svg class="sutura-mark" viewBox="0 0 140 100" aria-hidden="true">
+              <line x1="70" y1="10" x2="70" y2="90" stroke="currentColor" stroke-width="6" stroke-linecap="square" />
+              <line x1="46" y1="30" x2="94" y2="27" stroke="currentColor" stroke-width="5" stroke-linecap="square" />
+              <line x1="40" y1="50" x2="100" y2="50" stroke="currentColor" stroke-width="5" stroke-linecap="square" />
+              <line x1="50" y1="71" x2="90" y2="74" stroke="currentColor" stroke-width="5" stroke-linecap="square" />
+            </svg>
+            <span class="wordmark">CORPUS TERRAE</span>
+          </span>
+          <p class="footer-manifesto">
+            Одяг і взуття обмеженими тиражами. Київ, 2004.
+          </p>
+        </div>
+        <div>
+          <h3 class="footer-col__title">Магазини</h3>
+          <ul class="footer-list">
+            <li>Київ · Січових Стрільців, 21</li>
+            <li>Львів · Дорошенка, 15</li>
+            <li>Одеса · Рішельєвська, 34</li>
+            <li>Харків · Сумська, 48</li>
+          </ul>
+        </div>
+        <div>
+          <h3 class="footer-col__title">Доставка та оплата</h3>
+          <ul class="footer-list">
+            <li>Нова Пошта (відділення, поштомат, кур'єр)</li>
+            <li>Укрпошта · Meest · Самовивіз 0 UAH</li>
+            <li>Безкоштовно від 4 000 UAH</li>
+            <li>Оплата онлайн або при отриманні</li>
+          </ul>
+        </div>
+        <div>
+          <h3 class="footer-col__title">Інше</h3>
+          <ul class="footer-list">
+            <li><button type="button" id="btn-open-gate" class="text-link">Вхідний екран</button></li>
+            <li><button type="button" id="btn-footer-account" class="text-link">Особистий кабінет</button></li>
+          </ul>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span>© 2026 CORPUS TERRAE</span>
+        <span>UA</span>
+      </div>
+    </footer>
+
+    <div id="backdrop" class="backdrop" aria-hidden="true"></div>
+
+    <div id="search-overlay" class="search-overlay" role="dialog" aria-modal="true" aria-label="Пошук">
+      <div class="search-overlay__top">
+        <span class="wordmark">CORPUS TERRAE</span>
+        <button type="button" id="btn-close-search" class="close-btn" aria-label="Закрити пошук">
+          <span class="micro-label">Закрити</span> ×
+        </button>
+      </div>
+      <div class="search-overlay__body">
+        <div class="search-bar">
+          <label for="search-input" class="sr-only">Пошук за назвою або SKU</label>
+          <input id="search-input" class="search-bar__input" type="search" placeholder="Пошук..." autocomplete="off" />
+          <div id="search-suggestions" class="search-suggestions"></div>
+        </div>
+        <div id="search-meta" class="search-results-meta"></div>
+        <div id="search-results" class="product-grid"></div>
+      </div>
+    </div>
+
+    <div id="look-overlay" class="look-overlay" role="dialog" aria-modal="true" aria-label="Образ">
+      <div class="look-overlay__bar">
+        <button type="button" id="btn-back-look" class="look-overlay__back">← Назад</button>
+        <h2 id="look-overlay-heading" class="look-overlay__heading">ОБРАЗ</h2>
+        <button type="button" id="btn-close-look" class="close-btn" aria-label="Закрити">×</button>
+      </div>
+      <div id="look-overlay-body" class="look-overlay__scroll"></div>
+    </div>
+
+    <div id="checkout-overlay" class="checkout-overlay" role="dialog" aria-modal="true" aria-label="Оформлення замовлення">
+      <div class="checkout-bar">
+        <div class="checkout-bar__left">
+          <button type="button" id="btn-checkout-back" class="checkout-back">← До кошика</button>
+          <span class="wordmark checkout-bar__wordmark">CORPUS TERRAE</span>
+        </div>
+        <div class="checkout-steps" aria-label="Етапи оформлення">
+          <span id="co-step-1" class="checkout-step is-active">01 Оформлення</span>
+          <span class="checkout-step__sep" aria-hidden="true">/</span>
+          <span id="co-step-2" class="checkout-step">02 Оплата</span>
+          <span class="checkout-step__sep" aria-hidden="true">/</span>
+          <span id="co-step-3" class="checkout-step">03 Підтвердження</span>
+        </div>
+        <button type="button" id="btn-close-checkout" class="close-btn" aria-label="Закрити оформлення">×</button>
+      </div>
+      <div id="checkout-body" class="checkout-scroll"></div>
+    </div>
+
+    <div id="product-modal" class="product-modal" role="dialog" aria-modal="true" aria-label="Товар">
+      <div id="product-modal-panel" class="product-modal__panel"></div>
+    </div>
+
+    <aside id="cart-drawer" class="drawer" role="dialog" aria-modal="true" aria-label="Кошик">
+      <div class="drawer__header">
+        <h2 id="cart-drawer-title" class="drawer__title">Кошик (0)</h2>
+        <button type="button" id="btn-close-cart" class="close-btn" aria-label="Закрити кошик">×</button>
+      </div>
+      <div id="cart-drawer-body" class="drawer__body"></div>
+      <div id="cart-drawer-footer" class="drawer__footer"></div>
+    </aside>
+
+    <aside id="account-drawer" class="drawer drawer--wide" role="dialog" aria-modal="true" aria-label="Особистий кабінет">
+      <div class="drawer__header">
+        <h2 id="account-drawer-title" class="drawer__title">Особистий кабінет</h2>
+        <button type="button" id="btn-close-account" class="close-btn" aria-label="Закрити кабінет">×</button>
+      </div>
+      <div id="account-tabs" class="drawer-tabs" role="tablist">
+        <button type="button" id="tab-account-orders" class="drawer-tab is-active" data-account-tab="orders">Замовлення</button>
+        <button type="button" id="tab-account-profile" class="drawer-tab" data-account-tab="profile">Профіль</button>
+        <button type="button" id="tab-account-staff" class="drawer-tab" data-account-tab="staff" hidden>
+          Панель магазину
+        </button>
+        <button type="button" id="tab-account-studio" class="drawer-tab" data-account-tab="studio" hidden>
+          Студія каталогу
+        </button>
+      </div>
+      <div id="account-drawer-body" class="drawer__body"></div>
+    </aside>
+
+    <div id="toast-stack" class="toast-stack" aria-live="polite"></div>
+    <script type="module" src="/static/js/app.js"></script>
+  </body>
+</html>
