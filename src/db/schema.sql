@@ -374,6 +374,14 @@ CREATE TABLE IF NOT EXISTS cart_items (
     UNIQUE (user_id, variant_id)
 );
 
+CREATE TABLE IF NOT EXISTS wishlist_items (
+    id BIGSERIAL PRIMARY KEY,
+    user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    product_id BIGINT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    UNIQUE (user_id, product_id)
+);
+
 CREATE TABLE IF NOT EXISTS promo_codes (
     id BIGSERIAL PRIMARY KEY,
     code TEXT UNIQUE NOT NULL
@@ -385,6 +393,18 @@ CREATE TABLE IF NOT EXISTS promo_codes (
     min_order_total NUMERIC(10, 2) NOT NULL DEFAULT 0
         CHECK (min_order_total >= 0),
     valid_until TIMESTAMPTZ NOT NULL,
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    max_uses INTEGER
+        CONSTRAINT chk_promo_max_uses CHECK (max_uses IS NULL OR max_uses > 0),
+    used_count INTEGER NOT NULL DEFAULT 0
+        CONSTRAINT chk_promo_used_count CHECK (used_count >= 0),
+    per_user_limit INTEGER
+        CONSTRAINT chk_promo_per_user_limit CHECK (
+            per_user_limit IS NULL OR per_user_limit > 0
+        ),
+    CONSTRAINT chk_promo_used_le_max CHECK (
+        max_uses IS NULL OR used_count <= max_uses
+    ),
     CHECK (discount_type <> 'percent' OR discount_value <= 100)
 );
 
@@ -572,7 +592,7 @@ CREATE TABLE IF NOT EXISTS outbox_events (
 );
 
 -- ============================================================================
--- ІНДЕКСИ ДЛЯ ШВИДКОГО ПОШУКУ ТА ПРОДАКШЕН-ЗАПИТІВ (26 індексів)
+-- ІНДЕКСИ ДЛЯ ШВИДКОГО ПОШУКУ ТА ПРОДАКШЕН-ЗАПИТІВ (28 індексів)
 -- ============================================================================
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email_lower ON users (LOWER(email));
@@ -599,8 +619,12 @@ CREATE INDEX IF NOT EXISTS idx_transfers_locations
 CREATE INDEX IF NOT EXISTS idx_po_supplier ON purchase_orders (supplier_id);
 CREATE INDEX IF NOT EXISTS idx_po_items_po ON purchase_order_items (purchase_order_id);
 CREATE INDEX IF NOT EXISTS idx_cart_user ON cart_items (user_id);
+CREATE INDEX IF NOT EXISTS idx_wishlist_user
+    ON wishlist_items (user_id, created_at DESC);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_promo_code_upper ON promo_codes (UPPER(code));
 CREATE INDEX IF NOT EXISTS idx_orders_user_id_desc ON orders (user_id, id DESC);
+CREATE INDEX IF NOT EXISTS idx_orders_user_promo
+    ON orders (user_id, promo_code_id) WHERE promo_code_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_orders_location_status
     ON orders (fulfillment_location_id, status, id DESC);
 CREATE INDEX IF NOT EXISTS idx_orders_pending_expiry
