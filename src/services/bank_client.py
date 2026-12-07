@@ -32,21 +32,32 @@ def verify_bank_webhook_signature(raw_body: bytes, signature_header: str) -> boo
     return hmac.compare_digest(expected, signature_header.strip())
 
 
-def _call_bank_api(method: str, path: str, payload: dict) -> dict:
+def _call_bank_api(
+    method: str,
+    path: str,
+    payload: dict | None = None,
+    *,
+    timeout: int = 8,
+) -> dict:
     """Виконати HTTP-запит до незалежного сервісу CORPUS BANK без системного проксі."""
+    # 1. Будуємо запит без системного проксі з опційним JSON-тілом для POST/PATCH
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-    raw = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    headers = {"X-Merchant-Key": settings.bank_merchant_key}
+    raw: bytes | None = None
+    if payload is not None:
+        raw = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        headers["Content-Type"] = "application/json"
+
     req = urllib.request.Request(
         f"{settings.bank_api_url}{path}",
         data=raw,
         method=method,
-        headers={
-            "Content-Type": "application/json",
-            "X-Merchant-Key": settings.bank_merchant_key,
-        },
+        headers=headers,
     )
+
+    # 2. Виконуємо виклик і перетворюємо мережеві/HTTP помилки на StoreError
     try:
-        with opener.open(req, timeout=8) as resp:
+        with opener.open(req, timeout=timeout) as resp:
             return json.loads(resp.read().decode("utf-8"))
     except urllib.error.HTTPError as exc:
         body = exc.read().decode("utf-8", errors="replace")
@@ -64,6 +75,12 @@ def _call_bank_api(method: str, path: str, payload: dict) -> dict:
             "Сервіс CORPUS BANK тимчасово недоступний. Перевірте контейнер bank.",
             status_code=503,
         ) from exc
+
+
+def fetch_bank_dashboard() -> dict:
+    """Отримати поточний дашборд інвойсів і ledger_checksum із CORPUS BANK."""
+    # 1. Запитуємо GET /api/v1/dashboard без системного проксі з таймаутом 5 с
+    return _call_bank_api("GET", "/api/v1/dashboard", timeout=5)
 
 
 def create_bank_invoice(

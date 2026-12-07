@@ -44,3 +44,9 @@ def pay_order_route(
 def cancel_order_route(order_id: int, user: CurrentUser) -> dict:
     """Скасувати власне замовлення і повернути залишок у вихідну локацію."""
     return order_service.cancel_user_order(user["id"], order_id)
+
+
+@router.post("/{order_id}/repeat")
+def repeat_order_route(order_id: int, user: CurrentUser) -> dict:
+    """Повторити власне замовлення: додати доступні позиції в кошик покупця."""
+    return order_service.repeat_user_order(user["id"], order_id)

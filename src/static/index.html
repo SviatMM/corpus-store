@@ -69,7 +69,7 @@
           <span class="wordmark">CORPUS TERRAE</span>
         </a>
         <nav id="header-nav" class="header-nav" aria-label="Категорії">
-          <button type="button" class="header-nav__link is-active" data-category="Усі">Усі</button>
+          <button type="button" class="header-nav__link is-active" data-category="Усі">Усе</button>
           <button type="button" class="header-nav__link" data-category="Верхній одяг">Верхній одяг</button>
           <button type="button" class="header-nav__link" data-category="Штани">Штани</button>
           <button type="button" class="header-nav__link" data-category="Трикотаж і Топи">Трикотаж</button>
@@ -110,7 +110,7 @@
         <div class="catalog-toolbar">
           <div class="toolbar-left">
             <div id="toolbar-categories" class="category-tabs" role="tablist">
-              <button type="button" class="category-tab is-active" data-category="Усі">Усі</button>
+              <button type="button" class="category-tab is-active" data-category="Усі">Усе</button>
               <button type="button" class="category-tab" data-category="Верхній одяг">Верхній одяг</button>
               <button type="button" class="category-tab" data-category="Штани">Штани</button>
               <button type="button" class="category-tab" data-category="Трикотаж і Топи">Трикотаж і Топи</button>
@@ -126,6 +126,7 @@
                 <option value="default">За замовчуванням</option>
                 <option value="price_asc">Спочатку дешевші</option>
                 <option value="price_desc">Спочатку дорожчі</option>
+                <option value="newest">Найновіші</option>
               </select>
             </label>
             <div class="view-toggle" role="group" aria-label="Сітка">
@@ -139,8 +140,44 @@
             </div>
           </div>
         </div>
+        <div id="catalog-facets-bar" class="facets-bar" role="region" aria-label="Фільтри каталогу">
+          <label class="facet-field" for="facet-size">
+            <span class="micro-label">Розмір</span>
+            <select id="facet-size" class="select facet-select">
+              <option value="">Усі</option>
+            </select>
+          </label>
+          <label class="facet-field" for="facet-color">
+            <span class="micro-label">Колір</span>
+            <select id="facet-color" class="select facet-select">
+              <option value="">Усі</option>
+            </select>
+          </label>
+          <div class="facet-field facet-field--price">
+            <span class="micro-label">Ціна, UAH</span>
+            <div class="facet-price-pair">
+              <input id="facet-min-price" class="input facet-input tabular" type="number" min="0" step="100" placeholder="Від" aria-label="Мінімальна ціна" />
+              <span class="facet-price-sep" aria-hidden="true">—</span>
+              <input id="facet-max-price" class="input facet-input tabular" type="number" min="0" step="100" placeholder="До" aria-label="Максимальна ціна" />
+            </div>
+          </div>
+          <label class="facet-field" for="facet-location">
+            <span class="micro-label">Локація</span>
+            <select id="facet-location" class="select facet-select facet-select--wide">
+              <option value="">Усі локації</option>
+            </select>
+          </label>
+          <label class="facet-check" for="facet-in-stock">
+            <input id="facet-in-stock" type="checkbox" />
+            <span>В наявності</span>
+          </label>
+          <button type="button" id="btn-reset-facets" class="btn btn--subtle btn--sm facet-reset">
+            Скинути
+          </button>
+        </div>
         <div class="catalog-grid-wrap">
           <div id="product-grid" class="product-grid" aria-live="polite"></div>
+          <nav id="catalog-pagination" class="catalog-pagination" aria-label="Навігація сторінками" hidden></nav>
         </div>
       </section>
 
@@ -272,6 +309,7 @@
       </div>
       <div id="account-tabs" class="drawer-tabs" role="tablist">
         <button type="button" id="tab-account-orders" class="drawer-tab is-active" data-account-tab="orders">Замовлення</button>
+        <button type="button" id="tab-account-wishlist" class="drawer-tab" data-account-tab="wishlist">Вибране</button>
         <button type="button" id="tab-account-profile" class="drawer-tab" data-account-tab="profile">Профіль</button>
         <button type="button" id="tab-account-staff" class="drawer-tab" data-account-tab="staff" hidden>
           Панель магазину

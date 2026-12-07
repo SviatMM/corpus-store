@@ -38,6 +38,12 @@ let customerSearchTimer = null;
 let customerController = null;
 let customerReqSeq = 0;
 
+function defaultPromoValidUntil() {
+  const dt = new Date(Date.now() + 90 * 24 * 60 * 60 * 1000);
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}T23:59`;
+}
+
 function createInitialAdminState() {
   return {
     // POS state
@@ -71,6 +77,26 @@ function createInitialAdminState() {
     filterLocationId: "",
     ordersLoading: false,
     confirmCancelId: null,
+
+    // Analytics state
+    analyticsLoading: false,
+    analyticsLocationId: "",
+
+    // Promos state
+    promosLoading: false,
+    promoCreating: false,
+    promoDraft: {
+      code: "",
+      discount_type: "percent",
+      discount_value: "10",
+      min_order_total: "2000",
+      max_uses: "",
+      per_user_limit: "",
+      valid_until: defaultPromoValidUntil(),
+    },
+
+    // Reconciliation state
+    reconciliationLoading: false,
 
     // Users state
     usersLoading: false,
@@ -140,8 +166,45 @@ export async function loadAdminTabData(subTab = state.activeAdminTab) {
       supply: true,
       dbStats: isAdminUser(),
       catalog: !state.allProducts.length,
+      studio: isAdminUser(),
     });
     renderActiveStaffBody();
+  } else if (subTab === "analytics") {
+    adm.analyticsLoading = true;
+    renderActiveStaffBody();
+    try {
+      const locParam =
+        isAdminUser() && adm.analyticsLocationId ? Number(adm.analyticsLocationId) : null;
+      state.adminAnalytics = await api.getAdminAnalytics(locParam);
+    } catch (err) {
+      showToast(err.message, { type: "error" });
+    } finally {
+      adm.analyticsLoading = false;
+      renderActiveStaffBody();
+    }
+  } else if (subTab === "promos" && isAdminUser()) {
+    adm.promosLoading = true;
+    renderActiveStaffBody();
+    try {
+      const res = await api.getAdminPromos();
+      state.adminPromos = res.promos || [];
+    } catch (err) {
+      showToast(err.message, { type: "error" });
+    } finally {
+      adm.promosLoading = false;
+      renderActiveStaffBody();
+    }
+  } else if (subTab === "reconciliation" && isAdminUser()) {
+    adm.reconciliationLoading = true;
+    renderActiveStaffBody();
+    try {
+      state.adminReconciliation = await api.getAdminReconciliation();
+    } catch (err) {
+      showToast(err.message, { type: "error" });
+    } finally {
+      adm.reconciliationLoading = false;
+      renderActiveStaffBody();
+    }
   } else if (subTab === "users" && isAdminUser()) {
     adm.usersLoading = true;
     renderActiveStaffBody();
@@ -170,6 +233,12 @@ function renderActiveStaffBody() {
     renderAdminOrdersSubtab(body);
   } else if (state.activeAdminTab === "supply") {
     renderStaffSupplySubtab(body);
+  } else if (state.activeAdminTab === "analytics") {
+    renderAdminAnalyticsSubtab(body);
+  } else if (state.activeAdminTab === "promos" && isAdminUser()) {
+    renderAdminPromosSubtab(body);
+  } else if (state.activeAdminTab === "reconciliation" && isAdminUser()) {
+    renderAdminReconciliationSubtab(body);
   } else if (state.activeAdminTab === "users" && isAdminUser()) {
     renderAdminUsersSubtab(body);
   } else if (state.activeAdminTab === "studio" && isAdminUser()) {
@@ -179,6 +248,8 @@ function renderActiveStaffBody() {
     renderPosSubtab(body);
   }
 }
+
+const ADMIN_ONLY_TABS = new Set(["promos", "reconciliation", "users", "studio"]);
 
 export function renderStaffPanel(container) {
   if (!isStaffUser()) {
@@ -190,7 +261,7 @@ export function renderStaffPanel(container) {
     return;
   }
 
-  if (!isAdminUser() && (state.activeAdminTab === "users" || state.activeAdminTab === "studio")) {
+  if (!isAdminUser() && ADMIN_ONLY_TABS.has(state.activeAdminTab)) {
     state.activeAdminTab = "pos";
   }
 
@@ -223,9 +294,12 @@ export function renderStaffPanel(container) {
     { id: "pos", label: "Оформити (POS)" },
     { id: "orders", label: "Замовлення магазину" },
     { id: "supply", label: "Склад і поставки" },
+    { id: "analytics", label: "Аналітика" },
   ];
   if (isAdminUser()) {
     tabs.push(
+      { id: "promos", label: "Промокоди" },
+      { id: "reconciliation", label: "Звірка з банком" },
       { id: "users", label: "Користувачі та ролі" },
       { id: "studio", label: "Студія каталогу" },
     );
@@ -1379,6 +1453,39 @@ function renderStaffSupplySubtab(container) {
 
   // 1. Purchase Orders (Admin ONLY)
   if (isAdminUser()) {
+    // Merge published catalog variants + Studio all_variants (incl. draft/in_review SKUs)
+    const poVariantMap = new Map();
+    for (const { product, variant } of catalogVariants) {
+      poVariantMap.set(Number(variant.id), {
+        id: Number(variant.id),
+        sku: variant.sku,
+        product_name: product.name,
+        size: variant.size,
+        product_status: product.status || "published",
+        warehouse_qty: Number(variant.warehouse_available_qty ?? 0),
+      });
+    }
+    const studioStockByVar = new Map();
+    for (const sp of state.studio.products || []) {
+      for (const sv of sp.variants || []) {
+        studioStockByVar.set(Number(sv.id), Number(sv.warehouse_available_qty ?? 0));
+      }
+    }
+    for (const sv of state.studio.all_variants || []) {
+      const vid = Number(sv.id);
+      if (!poVariantMap.has(vid)) {
+        poVariantMap.set(vid, {
+          id: vid,
+          sku: sv.sku,
+          product_name: sv.product_name,
+          size: sv.size,
+          product_status: sv.product_status || "draft",
+          warehouse_qty: studioStockByVar.get(vid) ?? 0,
+        });
+      }
+    }
+    const poVariants = Array.from(poVariantMap.values());
+
     const supplierSelect = el(
       "select",
       { className: "select" },
@@ -1392,12 +1499,16 @@ function renderStaffSupplySubtab(container) {
     const poVariantSelect = el(
       "select",
       { className: "select" },
-      catalogVariants.map(({ product, variant }) =>
-        el("option", {
-          text: `${variant.sku} · ${product.name} (${variant.size}) · Хаб: ${variant.warehouse_available_qty}`,
-          attrs: { value: variant.id },
-        }),
-      ),
+      poVariants.map((v) => {
+        const statusTag =
+          v.product_status && v.product_status !== "published"
+            ? ` [${v.product_status.toUpperCase()}]`
+            : "";
+        return el("option", {
+          text: `${v.sku} · ${v.product_name} (${v.size})${statusTag} · Хаб: ${v.warehouse_qty}`,
+          attrs: { value: v.id },
+        });
+      }),
     );
     const poQtyInput = el("input", {
       className: "input tabular",
@@ -1939,4 +2050,765 @@ function buildAdminUserCard(user, stores) {
     ]),
     el("div", { className: "order-actions" }, [activeBtn, saveBtn]),
   ]);
+}
+
+/* ==========================================================================
+   SUB-TAB 5 · АНАЛІТИКА ПРОДАЖІВ І LOW-STOCK ALERTS (MANAGER + ADMIN)
+   ========================================================================== */
+
+function renderAdminAnalyticsSubtab(container) {
+  const headerControls = [];
+  if (isAdminUser()) {
+    headerControls.push(
+      el(
+        "select",
+        {
+          className: "select analytics-scope-select",
+          on: {
+            change: (e) => {
+              adm.analyticsLocationId = e.target.value;
+              loadAdminTabData("analytics");
+            },
+          },
+        },
+        [
+          el("option", { text: "Усі локації мережі", attrs: { value: "" } }),
+          ...state.locations.map((loc) =>
+            el("option", {
+              text: `${loc.code} · ${loc.name}`,
+              attrs: {
+                value: String(loc.id),
+                selected: String(adm.analyticsLocationId) === String(loc.id),
+              },
+            }),
+          ),
+        ],
+      ),
+    );
+  }
+  headerControls.push(
+    el("button", {
+      className: "text-link",
+      text: "Оновити",
+      attrs: { type: "button" },
+      on: { click: () => loadAdminTabData("analytics") },
+    }),
+  );
+
+  const headBar = el("div", { className: "section-block__head analytics-head" }, [
+    el("div", {}, [
+      el("h3", { className: "section-block__title", text: "Аналітика продажів" }),
+      el("div", {
+        className: "inline-note",
+        text: isManagerUser()
+          ? `Зріз вашого простору: ${state.user?.location_name || state.user?.location_code || "Магазин"}`
+          : "GMV, середній чек, канали, локації та критичні залишки",
+      }),
+    ]),
+    el("div", { className: "analytics-head__controls" }, headerControls),
+  ]);
+
+  if (adm.analyticsLoading) {
+    container.replaceChildren(
+      headBar,
+      el("div", { className: "empty-state" }, [
+        el("span", { className: "ac-spinner", attrs: { "aria-hidden": "true" } }),
+        el("p", { text: "Обчислення аналітики..." }),
+      ]),
+    );
+    return;
+  }
+
+  const data = state.adminAnalytics;
+  if (!data || !data.kpi) {
+    container.replaceChildren(
+      headBar,
+      el("div", { className: "empty-state" }, [
+        el("p", { text: "Дані аналітики ще не завантажені." }),
+        el("button", {
+          className: "btn btn--outline btn--sm",
+          text: "Завантажити",
+          attrs: { type: "button" },
+          on: { click: () => loadAdminTabData("analytics") },
+        }),
+      ]),
+    );
+    return;
+  }
+
+  const kpi = data.kpi;
+  const kpiGrid = el("div", { className: "kpi-grid" }, [
+    el("div", { className: "kpi-card" }, [
+      el("span", { className: "micro-label", text: "GMV (Оплачено)" }),
+      el("div", { className: "kpi-card__val tabular", text: formatUAH(kpi.gmv_paid || 0) }),
+      el("span", {
+        className: "inline-note tabular",
+        text: `Усього замовлень: ${kpi.orders_total || 0}`,
+      }),
+    ]),
+    el("div", { className: "kpi-card" }, [
+      el("span", { className: "micro-label", text: "Середній чек (AOV)" }),
+      el("div", { className: "kpi-card__val tabular", text: formatUAH(kpi.aov || 0) }),
+      el("span", { className: "inline-note", text: "По оплачених замовленнях" }),
+    ]),
+    el("div", { className: "kpi-card" }, [
+      el("span", { className: "micro-label", text: "Оплачено" }),
+      el("div", {
+        className: "kpi-card__val tabular",
+        text: `${kpi.orders_paid || 0} / ${kpi.orders_total || 0}`,
+      }),
+      el("span", { className: "inline-note", text: "Paid · Packing · Shipped · Delivered" }),
+    ]),
+    el("div", { className: "kpi-card" }, [
+      el("span", { className: "micro-label", text: "Повернень %" }),
+      el("div", {
+        className:
+          Number(kpi.refund_rate_pct || 0) > 10
+            ? "kpi-card__val kpi-card__val--warn tabular"
+            : "kpi-card__val tabular",
+        text: `${Number(kpi.refund_rate_pct || 0).toFixed(1)}%`,
+      }),
+      el("span", {
+        className: "inline-note tabular",
+        text: `Повернень: ${kpi.orders_refunded || 0}`,
+      }),
+    ]),
+  ]);
+
+  // Channels breakdown (web / pos / phone)
+  const channels = Array.isArray(data.by_channel) ? data.by_channel : [];
+  const channelSection = el("section", { className: "section-block" }, [
+    el("div", { className: "section-block__head" }, [
+      el("h4", { className: "section-block__title", text: "Канали продажів" }),
+    ]),
+    channels.length
+      ? el(
+          "div",
+          { className: "ops-log" },
+          channels.map((ch) => {
+            const key = String(ch.channel || "web").toLowerCase();
+            return el("div", { className: "ops-log__row" }, [
+              el("div", { className: "analytics-row__left" }, [
+                el("span", {
+                  className: `channel-badge channel-badge--${key}`,
+                  text: key.toUpperCase(),
+                }),
+                el("span", { className: "tabular", text: `${ch.orders} зам.` }),
+              ]),
+              el("span", { className: "order-code tabular", text: formatUAH(ch.revenue || 0) }),
+            ]);
+          }),
+        )
+      : el("p", { className: "inline-note", text: "Продажів по каналах ще немає." }),
+  ]);
+
+  // Locations breakdown
+  const locations = Array.isArray(data.by_location) ? data.by_location : [];
+  const locSection = el("section", { className: "section-block" }, [
+    el("div", { className: "section-block__head" }, [
+      el("h4", { className: "section-block__title", text: "Локації (Склад і простори)" }),
+    ]),
+    locations.length
+      ? el(
+          "div",
+          { className: "ops-log" },
+          locations.map((loc) =>
+            el("div", { className: "ops-log__row" }, [
+              el("span", { text: `${loc.code} · ${loc.name} (${loc.orders} зам.)` }),
+              el("span", { className: "order-code tabular", text: formatUAH(loc.revenue || 0) }),
+            ]),
+          ),
+        )
+      : el("p", { className: "inline-note", text: "Дані по локаціях відсутні." }),
+  ]);
+
+  // Top-5 Products
+  const topProducts = Array.isArray(data.top_products) ? data.top_products : [];
+  const topSection = el("section", { className: "section-block" }, [
+    el("div", { className: "section-block__head" }, [
+      el("h4", { className: "section-block__title", text: "Топ-5 моделей" }),
+    ]),
+    topProducts.length
+      ? el(
+          "div",
+          { className: "ops-log" },
+          topProducts.map((prod, idx) =>
+            el("div", { className: "ops-log__row" }, [
+              el("span", {
+                text: `${String(idx + 1).padStart(2, "0")}. ${prod.name} · ${prod.units_sold} шт.`,
+              }),
+              el("span", { className: "order-code tabular", text: formatUAH(prod.revenue || 0) }),
+            ]),
+          ),
+        )
+      : el("p", { className: "inline-note", text: "Оплачених продажів моделей ще немає." }),
+  ]);
+
+  // Low-Stock Alerts (<= 3 шт.)
+  const lowAlerts = Array.isArray(data.low_stock_alerts) ? data.low_stock_alerts : [];
+  const lowStockSection = el("section", { className: "section-block" }, [
+    el("div", { className: "section-block__head" }, [
+      el("h4", {
+        className: "section-block__title",
+        text: `Low-Stock Alerts (<= 3 шт. · ${lowAlerts.length})`,
+      }),
+    ]),
+    lowAlerts.length
+      ? el(
+          "div",
+          { className: "ops-log" },
+          lowAlerts.map((item) => {
+            const avail = Number(item.available_qty || 0);
+            const badgeCls =
+              avail <= 0
+                ? "status-badge status-badge--refunded"
+                : "status-badge status-badge--info";
+            return el("div", { className: "ops-log__row analytics-lowstock-row" }, [
+              el("div", {}, [
+                el("div", { className: "stock-matrix__name", text: item.product_name }),
+                el("div", {
+                  className: "inline-note tabular",
+                  text: `${item.sku} (${item.size} · ${item.color}) · ${item.location_name}`,
+                }),
+              ]),
+              el("span", {
+                className: `${badgeCls} tabular`,
+                text:
+                  item.reserved_qty > 0
+                    ? `${avail} шт. (резерв ${item.reserved_qty})`
+                    : `${avail} шт.`,
+              }),
+            ]);
+          }),
+        )
+      : el("p", {
+          className: "inline-success",
+          text: "Критично низьких залишків (<= 3 шт.) немає.",
+        }),
+  ]);
+
+  container.replaceChildren(
+    headBar,
+    kpiGrid,
+    channelSection,
+    locSection,
+    topSection,
+    lowStockSection,
+  );
+}
+
+/* ==========================================================================
+   SUB-TAB 6 · ПРОМОКОДИ (ADMIN ONLY)
+   ========================================================================== */
+
+function renderAdminPromosSubtab(container) {
+  const draft = adm.promoDraft;
+
+  const codeInput = el("input", {
+    className: "input",
+    attrs: {
+      type: "text",
+      placeholder: "ARCHIVE15",
+      value: draft.code,
+      minlength: 2,
+      maxlength: 40,
+      required: true,
+    },
+    on: { input: (e) => { draft.code = e.target.value.toUpperCase(); } },
+  });
+
+  const typeSelect = el(
+    "select",
+    {
+      className: "select",
+      on: { change: (e) => { draft.discount_type = e.target.value; } },
+    },
+    [
+      el("option", {
+        text: "Відсоток (%)",
+        attrs: { value: "percent", selected: draft.discount_type === "percent" },
+      }),
+      el("option", {
+        text: "Фіксована (UAH)",
+        attrs: { value: "fixed", selected: draft.discount_type === "fixed" },
+      }),
+    ],
+  );
+
+  const valueInput = el("input", {
+    className: "input tabular",
+    attrs: {
+      type: "number",
+      min: "0.01",
+      step: "0.01",
+      value: draft.discount_value,
+      required: true,
+    },
+    on: { input: (e) => { draft.discount_value = e.target.value; } },
+  });
+
+  const minTotalInput = el("input", {
+    className: "input tabular",
+    attrs: {
+      type: "number",
+      min: "0",
+      step: "1",
+      value: draft.min_order_total,
+    },
+    on: { input: (e) => { draft.min_order_total = e.target.value; } },
+  });
+
+  const maxUsesInput = el("input", {
+    className: "input tabular",
+    attrs: {
+      type: "number",
+      min: "1",
+      step: "1",
+      placeholder: "Без ліміту",
+      value: draft.max_uses,
+    },
+    on: { input: (e) => { draft.max_uses = e.target.value; } },
+  });
+
+  const perUserInput = el("input", {
+    className: "input tabular",
+    attrs: {
+      type: "number",
+      min: "1",
+      step: "1",
+      placeholder: "Без ліміту",
+      value: draft.per_user_limit,
+    },
+    on: { input: (e) => { draft.per_user_limit = e.target.value; } },
+  });
+
+  const validUntilInput = el("input", {
+    className: "input tabular",
+    attrs: {
+      type: "datetime-local",
+      value: draft.valid_until || defaultPromoValidUntil(),
+      required: true,
+    },
+    on: { input: (e) => { draft.valid_until = e.target.value; } },
+  });
+
+  const createBtn = el("button", {
+    className: "btn btn--primary btn--sm form-full",
+    text: adm.promoCreating ? "Створення..." : "+ Створити промокод",
+    attrs: { type: "submit", disabled: adm.promoCreating },
+  });
+
+  const createForm = el(
+    "form",
+    {
+      className: "studio-form-card",
+      on: {
+        submit: async (evt) => {
+          evt.preventDefault();
+          const cleanCode = codeInput.value.trim().toUpperCase();
+          const discVal = Number(valueInput.value);
+          const minTot = Number(minTotalInput.value || 0);
+          const validDate = new Date(validUntilInput.value);
+
+          if (cleanCode.length < 2 || !(discVal > 0) || Number.isNaN(validDate.getTime())) {
+            showToast("Заповніть код, коректну знижку та дату завершення дії", { type: "error" });
+            return;
+          }
+
+          const payload = {
+            code: cleanCode,
+            discount_type: typeSelect.value,
+            discount_value: discVal,
+            min_order_total: Math.max(0, minTot),
+            valid_until: validDate.toISOString(),
+            is_active: true,
+            max_uses: maxUsesInput.value.trim() ? Number(maxUsesInput.value) : null,
+            per_user_limit: perUserInput.value.trim() ? Number(perUserInput.value) : null,
+          };
+
+          adm.promoCreating = true;
+          renderActiveStaffBody();
+          try {
+            const res = await api.createAdminPromo(payload);
+            adm.promoDraft = {
+              code: "",
+              discount_type: "percent",
+              discount_value: "10",
+              min_order_total: "2000",
+              max_uses: "",
+              per_user_limit: "",
+              valid_until: defaultPromoValidUntil(),
+            };
+            showToast(res?.message || `Промокод «${cleanCode}» створено`);
+            await loadAdminTabData("promos");
+          } catch (err) {
+            showToast(err.message || "Помилка створення промокоду", { type: "error" });
+          } finally {
+            adm.promoCreating = false;
+            renderActiveStaffBody();
+          }
+        },
+      },
+    },
+    [
+      el("div", { className: "section-block__head" }, [
+        el("h4", { className: "section-block__title", text: "Новий промокод" }),
+      ]),
+      el("div", { className: "form-grid" }, [
+        el("label", { className: "field" }, [
+          el("span", { className: "field__label", text: "Код *" }),
+          codeInput,
+        ]),
+        el("label", { className: "field" }, [
+          el("span", { className: "field__label", text: "Тип знижки *" }),
+          typeSelect,
+        ]),
+        el("label", { className: "field" }, [
+          el("span", { className: "field__label", text: "Значення (% або UAH) *" }),
+          valueInput,
+        ]),
+        el("label", { className: "field" }, [
+          el("span", { className: "field__label", text: "Мін. сума (UAH)" }),
+          minTotalInput,
+        ]),
+        el("label", { className: "field" }, [
+          el("span", { className: "field__label", text: "Макс. використань" }),
+          maxUsesInput,
+        ]),
+        el("label", { className: "field" }, [
+          el("span", { className: "field__label", text: "Ліміт на клієнта" }),
+          perUserInput,
+        ]),
+        el("label", { className: "field form-full" }, [
+          el("span", { className: "field__label", text: "Діє до *" }),
+          validUntilInput,
+        ]),
+        createBtn,
+      ]),
+    ],
+  );
+
+  const headBar = el("div", { className: "section-block__head" }, [
+    el("h3", {
+      className: "section-block__title",
+      text: `Промокоди (${(state.adminPromos || []).length})`,
+    }),
+    el("button", {
+      className: "text-link",
+      text: "Оновити",
+      attrs: { type: "button" },
+      on: { click: () => loadAdminTabData("promos") },
+    }),
+  ]);
+
+  if (adm.promosLoading) {
+    container.replaceChildren(
+      headBar,
+      createForm,
+      el("div", { className: "empty-state" }, [
+        el("span", { className: "ac-spinner", attrs: { "aria-hidden": "true" } }),
+        el("p", { text: "Завантаження промокодів..." }),
+      ]),
+    );
+    return;
+  }
+
+  const promos = state.adminPromos || [];
+  const promoList = promos.length
+    ? el(
+        "div",
+        { className: "admin-users-list" },
+        promos.map((promo) => {
+          const isExpired =
+            promo.valid_until && Date.parse(promo.valid_until) < Date.now();
+          const discLabel =
+            promo.discount_type === "percent"
+              ? `−${promo.discount_value}%`
+              : `−${formatUAH(promo.discount_value)}`;
+          const usageLabel = `${promo.used_count ?? 0} / ${promo.max_uses ?? "∞"}`;
+          const perUserLabel = promo.per_user_limit ? `${promo.per_user_limit} / клієнт` : "без ліміту на клієнта";
+
+          const statusCls = !promo.is_active
+            ? "status-badge status-badge--muted"
+            : isExpired
+              ? "status-badge status-badge--refunded"
+              : "status-badge status-badge--paid";
+          const statusTxt = !promo.is_active
+            ? "Вимкнено"
+            : isExpired
+              ? "Прострочено"
+              : "Активний";
+
+          const toggleBtn = el("button", {
+            className: promo.is_active ? "btn btn--danger btn--sm" : "btn btn--outline btn--sm",
+            text: promo.is_active ? "Вимкнути" : "Активувати",
+            attrs: { type: "button" },
+            on: {
+              click: async () => {
+                toggleBtn.disabled = true;
+                try {
+                  const res = await api.updateAdminPromo(promo.id, {
+                    is_active: !promo.is_active,
+                  });
+                  showToast(res?.message || `Статус промокоду ${promo.code} оновлено`);
+                  await loadAdminTabData("promos");
+                } catch (err) {
+                  showToast(err.message, { type: "error" });
+                  toggleBtn.disabled = false;
+                }
+              },
+            },
+          });
+
+          return el("article", { className: "admin-user-card" }, [
+            el("div", { className: "admin-user-card__head" }, [
+              el("div", {}, [
+                el("div", { className: "order-card__title-row" }, [
+                  el("span", { className: "order-code tabular", text: promo.code }),
+                  el("span", { className: "channel-badge", text: discLabel }),
+                ]),
+                el("div", {
+                  className: "inline-note tabular",
+                  text: `Від ${formatUAH(promo.min_order_total || 0)} · Використано: ${usageLabel} · ${perUserLabel}`,
+                }),
+                el("div", {
+                  className: "inline-note tabular",
+                  text: `Діє до: ${formatDateTime(promo.valid_until)}`,
+                }),
+              ]),
+              el("div", { className: "admin-user-card__badges" }, [
+                el("span", { className: statusCls, text: statusTxt }),
+              ]),
+            ]),
+            el("div", { className: "order-actions" }, [toggleBtn]),
+          ]);
+        }),
+      )
+    : el("div", { className: "empty-state" }, [
+        el("p", { text: "Промокодів у базі ще немає." }),
+      ]);
+
+  container.replaceChildren(headBar, createForm, promoList);
+}
+
+/* ==========================================================================
+   SUB-TAB 7 · ЗВІРКА З БАНКОМ (CORPUS BANK RECONCILIATION · ADMIN ONLY)
+   ========================================================================== */
+
+function renderAdminReconciliationSubtab(container) {
+  const headBar = el("div", { className: "section-block__head" }, [
+    el("div", {}, [
+      el("h3", { className: "section-block__title", text: "Звірка з CORPUS BANK" }),
+      el("div", {
+        className: "inline-note",
+        text: "Порівняння платежів store_db ↔ bank_db та повтор невиконаних рефандів (Outbox)",
+      }),
+    ]),
+    el("button", {
+      className: "text-link",
+      text: "Перевірити зараз",
+      attrs: { type: "button" },
+      on: { click: () => loadAdminTabData("reconciliation") },
+    }),
+  ]);
+
+  if (adm.reconciliationLoading) {
+    container.replaceChildren(
+      headBar,
+      el("div", { className: "empty-state" }, [
+        el("span", { className: "ac-spinner", attrs: { "aria-hidden": "true" } }),
+        el("p", { text: "Виконуємо звірку з CORPUS BANK..." }),
+      ]),
+    );
+    return;
+  }
+
+  const data = state.adminReconciliation;
+  if (!data) {
+    container.replaceChildren(
+      headBar,
+      el("div", { className: "empty-state" }, [
+        el("p", { text: "Натисніть «Перевірити зараз», щоб запустити звірку." }),
+        el("button", {
+          className: "btn btn--outline btn--sm",
+          text: "Запустити звірку",
+          attrs: { type: "button" },
+          on: { click: () => loadAdminTabData("reconciliation") },
+        }),
+      ]),
+    );
+    return;
+  }
+
+  const mismatches = Array.isArray(data.mismatches) ? data.mismatches : [];
+  const retries = Array.isArray(data.pending_retries) ? data.pending_retries : [];
+  const online = Boolean(data.bank_online);
+
+  const statusCard = el("section", { className: "section-block" }, [
+    el("div", { className: "reconcile-banner" }, [
+      el("div", {}, [
+        el("span", {
+          className: online
+            ? "status-badge status-badge--paid"
+            : "status-badge status-badge--refunded",
+          text: online ? "CORPUS BANK · ONLINE" : "CORPUS BANK · OFFLINE",
+        }),
+        data.bank_error
+          ? el("div", { className: "inline-error", text: data.bank_error })
+          : null,
+      ]),
+      data.ledger_checksum
+        ? el("div", { className: "reconcile-checksum" }, [
+            el("span", { className: "micro-label", text: "Ledger Checksum" }),
+            el("span", { className: "order-code tabular", text: String(data.ledger_checksum) }),
+          ])
+        : null,
+    ]),
+    el("div", { className: "kpi-grid kpi-grid--3" }, [
+      el("div", { className: "kpi-card" }, [
+        el("span", { className: "micro-label", text: "Перевірено" }),
+        el("div", { className: "kpi-card__val tabular", text: String(data.checked_count ?? 0) }),
+      ]),
+      el("div", { className: "kpi-card" }, [
+        el("span", { className: "micro-label", text: "Розбіжностей" }),
+        el("div", {
+          className:
+            mismatches.length > 0
+              ? "kpi-card__val kpi-card__val--error tabular"
+              : "kpi-card__val tabular",
+          text: String(mismatches.length),
+        }),
+      ]),
+      el("div", { className: "kpi-card" }, [
+        el("span", { className: "micro-label", text: "Черга рефандів" }),
+        el("div", {
+          className:
+            retries.length > 0
+              ? "kpi-card__val kpi-card__val--warn tabular"
+              : "kpi-card__val tabular",
+          text: String(retries.length),
+        }),
+      ]),
+    ]),
+  ]);
+
+  const mismatchesSection = el("section", { className: "section-block" }, [
+    el("div", { className: "section-block__head" }, [
+      el("h4", {
+        className: "section-block__title",
+        text: `Розбіжності (${mismatches.length})`,
+      }),
+    ]),
+    mismatches.length
+      ? el(
+          "div",
+          { className: "admin-users-list" },
+          mismatches.map((m) =>
+            el("article", { className: "admin-user-card" }, [
+              el("div", { className: "admin-user-card__head" }, [
+                el("div", {}, [
+                  el("div", {
+                    className: "stock-matrix__name",
+                    text: `Замовлення №${m.order_id} · ${formatUAH(m.order_total || 0)}`,
+                  }),
+                  el("div", {
+                    className: "inline-note tabular",
+                    text: `Інвойс: ${m.invoice_id || "—"} · ${m.customer_email || ""}`,
+                  }),
+                ]),
+                el("span", {
+                  className: "status-badge status-badge--refunded",
+                  text: m.issue || "mismatch",
+                }),
+              ]),
+              el("div", { className: "inline-error", text: m.reason || "" }),
+              el("div", {
+                className: "inline-note tabular",
+                text: `Store: ${m.store_order_status}/${m.store_payment_status} · Bank: ${m.bank_status || "відсутній"}`,
+              }),
+            ]),
+          ),
+        )
+      : el("p", {
+          className: online ? "inline-success" : "inline-note",
+          text: online
+            ? "Усі перевірені платежі синхронізовані з CORPUS BANK без розбіжностей."
+            : "Розбіжності неможливо перевірити, доки CORPUS BANK офлайн.",
+        }),
+  ]);
+
+  const retriesSection = el("section", { className: "section-block" }, [
+    el("div", { className: "section-block__head" }, [
+      el("h4", {
+        className: "section-block__title",
+        text: `Очікують повторного рефанду (Outbox · ${retries.length})`,
+      }),
+    ]),
+    retries.length
+      ? el(
+          "div",
+          { className: "admin-users-list" },
+          retries.map((ev) => {
+            const payload = ev.payload || {};
+            const retryBtn = el("button", {
+              className: "btn btn--primary btn--sm",
+              text: "Повторити рефанд",
+              attrs: { type: "button" },
+              on: {
+                click: async () => {
+                  retryBtn.disabled = true;
+                  retryBtn.textContent = "Виконання...";
+                  try {
+                    const res = await api.retryReconciliationRefund(ev.id);
+                    const amount = res?.bank_refund?.amount;
+                    showToast(
+                      amount !== undefined
+                        ? `Рефанд виконано: ${formatUAH(amount)}`
+                        : `Подію рефанду для замовлення №${ev.aggregate_id} виконано`,
+                    );
+                    await actions.refreshAll({ dbStats: true });
+                    await loadAdminTabData("reconciliation");
+                  } catch (err) {
+                    showToast(err.message || "Не вдалося повторити рефанд", { type: "error" });
+                    retryBtn.disabled = false;
+                    retryBtn.textContent = "Повторити рефанд";
+                  }
+                },
+              },
+            });
+
+            return el("article", { className: "admin-user-card" }, [
+              el("div", { className: "admin-user-card__head" }, [
+                el("div", {}, [
+                  el("div", {
+                    className: "stock-matrix__name",
+                    text: `Замовлення №${ev.aggregate_id} · ${ev.event_type}`,
+                  }),
+                  el("div", {
+                    className: "inline-note tabular",
+                    text: [
+                      payload.invoice_id ? `Інвойс: ${payload.invoice_id}` : "",
+                      formatDateTime(ev.created_at),
+                    ]
+                      .filter(Boolean)
+                      .join(" · "),
+                  }),
+                ]),
+                el("span", { className: "status-badge status-badge--info", text: ev.status }),
+              ]),
+              payload.reason ? el("div", { className: "inline-note", text: payload.reason }) : null,
+              payload.error
+                ? el("div", { className: "inline-error", text: `Попередня помилка: ${payload.error}` })
+                : null,
+              el("div", { className: "order-actions" }, [retryBtn]),
+            ]);
+          }),
+        )
+      : el("p", {
+          className: "inline-success",
+          text: "Невиконаних банківських рефандів у Transactional Outbox немає.",
+        }),
+  ]);
+
+  container.replaceChildren(headBar, statusCard, mismatchesSection, retriesSection);
 }

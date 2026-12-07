@@ -1,6 +1,9 @@
-"""HTTP-маршрути каталогу одягу та взуття, категорій і омніканальних локацій."""
+"""HTTP-маршрути каталогу, фасетів, пагінації, Lookbook і омніканальних локацій."""
 
-from fastapi import APIRouter
+from decimal import Decimal
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, Query
 
 from services import catalog_service
 
@@ -36,16 +39,37 @@ def list_products_route(
     q: str = "",
     category: str = "Усі",
     collection: str | None = None,
+    size: Annotated[str | None, Query(max_length=32)] = None,
+    color: Annotated[str | None, Query(max_length=64)] = None,
+    min_price: Annotated[Decimal | None, Query(ge=0)] = None,
+    max_price: Annotated[Decimal | None, Query(ge=0)] = None,
+    in_stock: Annotated[bool, Query()] = False,
+    location_id: Annotated[int | None, Query(gt=0)] = None,
+    sort: Annotated[
+        Literal["default", "price_asc", "price_desc", "newest"],
+        Query(),
+    ] = "default",
+    page: Annotated[int, Query(ge=1)] = 1,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
 ) -> dict:
-    """Знайти опубліковані моделі, підтягнути SKU, залишки, фото й колекції."""
+    """Знайти опубліковані моделі з фасетами, сортуванням і пагінацією."""
     return catalog_service.list_products(
         query=q,
         category=category,
         collection=collection,
+        size=size,
+        color=color,
+        min_price=min_price,
+        max_price=max_price,
+        in_stock=in_stock,
+        location_id=location_id,
+        sort=sort,
+        page=page,
+        limit=limit,
     )
 
 
 @router.get("/products/{slug}")
 def get_product_route(slug: str) -> dict:
-    """Повернути детальну картку моделі за унікальним slug."""
+    """Повернути детальну картку моделі за унікальним slug із образами Lookbook."""
     return catalog_service.get_product_detail(slug)

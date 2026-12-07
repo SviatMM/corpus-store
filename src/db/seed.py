@@ -1220,6 +1220,41 @@ def _run_pre_schema_migrations(cur) -> None:
             """
         )
 
+    cur.execute("SELECT to_regclass('public.promo_codes') AS tbl")
+    if cur.fetchone()["tbl"] is not None:
+        cur.execute(
+            """
+            ALTER TABLE promo_codes
+            ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT TRUE,
+            ADD COLUMN IF NOT EXISTS max_uses INTEGER,
+            ADD COLUMN IF NOT EXISTS used_count INTEGER NOT NULL DEFAULT 0,
+            ADD COLUMN IF NOT EXISTS per_user_limit INTEGER
+            """
+        )
+        promo_checks = [
+            ("chk_promo_max_uses", "max_uses IS NULL OR max_uses > 0"),
+            ("chk_promo_used_count", "used_count >= 0"),
+            (
+                "chk_promo_per_user_limit",
+                "per_user_limit IS NULL OR per_user_limit > 0",
+            ),
+            ("chk_promo_used_le_max", "max_uses IS NULL OR used_count <= max_uses"),
+        ]
+        for con_name, expr in promo_checks:
+            cur.execute(
+                """
+                SELECT 1
+                FROM pg_constraint
+                WHERE conname = %s
+                  AND conrelid = 'public.promo_codes'::regclass
+                """,
+                (con_name,),
+            )
+            if cur.fetchone() is None:
+                cur.execute(
+                    f"ALTER TABLE promo_codes ADD CONSTRAINT {con_name} CHECK ({expr})"
+                )
+
 
 def init_db() -> None:
     """Створити або оновити всі 25 таблиць PostgreSQL і синхронізувати CORPUS TERRAE."""

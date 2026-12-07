@@ -30,6 +30,7 @@ __all__ = [
     "list_orders",
     "pay_order",
     "process_bank_webhook",
+    "repeat_user_order",
 ]
 
 
@@ -239,3 +240,17 @@ def cancel_user_order(user_id: int, order_id: int) -> dict:
     if bank_refund_status is not None:
         result["bank_refund_status"] = bank_refund_status
     return result
+
+
+def repeat_user_order(user_id: int, order_id: int) -> dict:
+    """Повторити власне замовлення покупця: додати доступні позиції в кошик."""
+    # 1. Перевіряємо власника замовлення й додаємо доступні SKU до cart_items
+    repeated = order_repo.repeat_order_to_cart(user_id, order_id)
+
+    # 2. Повертаємо статистику доданих/пропущених SKU разом зі свіжим кошиком
+    return {
+        "added_count": repeated["added_count"],
+        "skipped": repeated["skipped"],
+        "order_id": repeated["order_id"],
+        "cart": get_cart_snapshot(user_id),
+    }

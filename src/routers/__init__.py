@@ -9,11 +9,13 @@ from routers.orders import router as orders_router
 from routers.shipping import router as shipping_router
 from routers.supply import router as supply_router
 from routers.webhooks import router as webhooks_router
+from routers.wishlist import router as wishlist_router
 
 ALL_ROUTERS = [
     auth_router,
     catalog_router,
     catalog_studio_router,
+    wishlist_router,
     cart_router,
     orders_router,
     shipping_router,
@@ -33,4 +35,5 @@ __all__ = [
     "shipping_router",
     "supply_router",
     "webhooks_router",
+    "wishlist_router",
 ]

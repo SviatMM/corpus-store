@@ -59,7 +59,7 @@ async def lifespan(_app: FastAPI):
 
 app = FastAPI(
     title="CORPUS TERRAE · Omnichannel Modular Backend",
-    version="0.5.0",
+    version="0.6.0",
     lifespan=lifespan,
 )
 

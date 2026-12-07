@@ -1,12 +1,27 @@
 """HTTP-маршрути кошика покупця з перевіркою залишків, промокодів і доставки."""
 
-from fastapi import APIRouter
+from typing import Annotated
+
+from fastapi import APIRouter, Header
 
 from routers.deps import CurrentUser
 from schemas.cart import CartItemRequest
-from services import cart_service
+from schemas.promo import PromoValidateRequest
+from services import cart_service, promo_service
 
 router = APIRouter(prefix="/api/v1/cart", tags=["cart"])
+
+
+@router.post("/validate-promo")
+def validate_promo_route(
+    body: PromoValidateRequest,
+    authorization: Annotated[str | None, Header()] = None,
+) -> dict:
+    """Публічно перевірити промокод у PostgreSQL для гостя або авторизованого юзера."""
+    return promo_service.validate_promo_for_header(
+        body,
+        authorization=authorization,
+    )
 
 
 @router.get("")

@@ -9,9 +9,12 @@ from schemas.catalog_studio import (
     StudioCollectionCreate,
     StudioCollectionUpdate,
     StudioImageCreate,
+    StudioLookbookCreate,
+    StudioLookbookUpdate,
     StudioProductCreate,
     StudioProductUpdate,
     StudioVariantCreate,
+    StudioVariantUpdate,
 )
 from services import studio_service
 
@@ -100,3 +103,32 @@ def upload_media_route(
 ) -> dict:
     """Завантажити PNG/JPEG/WebP зображення у base64 з перевіркою magic bytes."""
     return studio_service.upload_media(body)
+
+
+@router.patch("/variants/{variant_id}")
+def update_variant_route(
+    variant_id: int,
+    body: StudioVariantUpdate,
+    _user: CatalogUser,
+) -> dict:
+    """Оновити ціну, розмір, колір або вагу існуючого SKU-варіанта."""
+    return studio_service.update_product_variant(variant_id, body)
+
+
+@router.post("/lookbooks", status_code=201)
+def create_lookbook_route(
+    body: StudioLookbookCreate,
+    _user: CatalogUser,
+) -> dict:
+    """Створити новий образ Lookbook із прив'язкою до колекції та моделей."""
+    return studio_service.create_lookbook(body)
+
+
+@router.patch("/lookbooks/{lookbook_id}")
+def update_lookbook_route(
+    lookbook_id: int,
+    body: StudioLookbookUpdate,
+    _user: CatalogUser,
+) -> dict:
+    """Оновити параметри образу Lookbook та його M:N список моделей."""
+    return studio_service.update_lookbook(lookbook_id, body)

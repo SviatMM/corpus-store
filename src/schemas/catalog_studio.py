@@ -298,3 +298,146 @@ class MediaUploadRequest(BaseModel):
     filename: str = Field(min_length=1, max_length=255)
     content_type: MediaContentType
     data_base64: str = Field(min_length=1, max_length=10_000_000)
+
+
+class StudioVariantUpdate(BaseModel):
+    """Схема оновлення параметрів існуючого SKU-варіанта (ціна, розмір, колір, вага)."""
+
+    size: str | None = Field(default=None, min_length=1, max_length=40)
+    color: str | None = Field(default=None, min_length=1, max_length=80)
+    weight_grams: int | None = Field(default=None, gt=0, le=50000)
+    price: Decimal | None = Field(
+        default=None,
+        ge=Decimal("0.01"),
+        lt=Decimal("100000000"),
+        allow_inf_nan=False,
+    )
+    is_active: bool | None = None
+
+    @field_validator("size", "color")
+    @classmethod
+    def check_optional_variant_strings(cls, value: str | None) -> str | None:
+        """Очистити розмір або колір і заборонити порожній рядок при оновленні."""
+        if value is None:
+            return None
+        clean = value.strip()
+        if not clean:
+            raise ValueError("Поле варіанта не може бути порожнім")
+        return clean
+
+    @field_validator("price")
+    @classmethod
+    def check_optional_price_precision(cls, value: Decimal | None) -> Decimal | None:
+        """Перевірити, що оновлена ціна відповідає NUMERIC(10, 2) у PostgreSQL."""
+        if value is None:
+            return None
+        quantized = value.quantize(Decimal("0.01"))
+        if quantized < Decimal("0.01") or quantized >= Decimal("100000000"):
+            raise ValueError("Ціна має бути в межах від 0.01 до 99 999 999.99 UAH")
+        return quantized
+
+
+class StudioLookbookCreate(BaseModel):
+    """Схема створення нового образу Lookbook із прив'язкою до колекції й моделей."""
+
+    collection_id: int = Field(gt=0)
+    code: str = Field(min_length=2, max_length=40)
+    title: str = Field(min_length=1, max_length=160)
+    subtitle: str = Field(default="", max_length=300)
+    image_url: str = Field(min_length=1, max_length=500)
+    sort_order: int = Field(default=0, ge=0, le=9999)
+    is_active: bool = True
+    product_ids: list[int] = Field(default_factory=list)
+
+    @field_validator("subtitle", mode="before")
+    @classmethod
+    def coerce_subtitle(cls, value: object) -> object:
+        """Перетворити None на порожній рядок для підзаголовка Lookbook."""
+        if value is None:
+            return ""
+        return value
+
+    @field_validator("code")
+    @classmethod
+    def check_code(cls, value: str) -> str:
+        """Очистити код образу Lookbook і перевірити мінімум 2 символи."""
+        clean = value.strip()
+        if len(clean) < 2:
+            raise ValueError("Код образу Lookbook має містити щонайменше 2 символи")
+        return clean
+
+    @field_validator("title")
+    @classmethod
+    def check_title(cls, value: str) -> str:
+        """Очистити заголовок образу Lookbook і заборонити порожній рядок."""
+        clean = value.strip()
+        if not clean:
+            raise ValueError("Назва образу Lookbook не може бути порожньою")
+        return clean
+
+    @field_validator("image_url")
+    @classmethod
+    def check_image_url(cls, value: str) -> str:
+        """Перевірити обов'язковий безпечний URL кадру Lookbook."""
+        validated = validate_safe_image_url(value, required=True)
+        if validated is None:
+            raise ValueError("URL зображення Lookbook є обов'язковим")
+        return validated
+
+    @field_validator("product_ids")
+    @classmethod
+    def check_product_ids(cls, value: list[int]) -> list[int]:
+        """Валідувати та дедуплікувати список product_ids образу Lookbook."""
+        return _dedupe_positive_ids(value) or []
+
+
+class StudioLookbookUpdate(BaseModel):
+    """Схема часткового оновлення образу Lookbook та його M:N списку моделей."""
+
+    collection_id: int | None = Field(default=None, gt=0)
+    code: str | None = Field(default=None, min_length=2, max_length=40)
+    title: str | None = Field(default=None, min_length=1, max_length=160)
+    subtitle: str | None = Field(default=None, max_length=300)
+    image_url: str | None = Field(default=None, min_length=1, max_length=500)
+    sort_order: int | None = Field(default=None, ge=0, le=9999)
+    is_active: bool | None = None
+    product_ids: list[int] | None = None
+
+    @field_validator("code")
+    @classmethod
+    def check_code(cls, value: str | None) -> str | None:
+        """Очистити код образу Lookbook при частковому оновленні."""
+        if value is None:
+            return None
+        clean = value.strip()
+        if len(clean) < 2:
+            raise ValueError("Код образу Lookbook має містити щонайменше 2 символи")
+        return clean
+
+    @field_validator("title")
+    @classmethod
+    def check_title(cls, value: str | None) -> str | None:
+        """Очистити заголовок образу Lookbook при частковому оновленні."""
+        if value is None:
+            return None
+        clean = value.strip()
+        if not clean:
+            raise ValueError("Назва образу Lookbook не може бути порожньою")
+        return clean
+
+    @field_validator("image_url")
+    @classmethod
+    def check_image_url(cls, value: str | None) -> str | None:
+        """Перевірити безпечний URL кадру Lookbook при оновленні."""
+        if value is None:
+            return None
+        validated = validate_safe_image_url(value, required=True)
+        if validated is None:
+            raise ValueError("URL зображення Lookbook є обов'язковим")
+        return validated
+
+    @field_validator("product_ids")
+    @classmethod
+    def check_product_ids(cls, value: list[int] | None) -> list[int] | None:
+        """Валідувати та дедуплікувати список product_ids при оновленні Lookbook."""
+        return _dedupe_positive_ids(value)

@@ -10,9 +10,12 @@ from schemas.catalog_studio import (
     StudioCollectionCreate,
     StudioCollectionUpdate,
     StudioImageCreate,
+    StudioLookbookCreate,
+    StudioLookbookUpdate,
     StudioProductCreate,
     StudioProductUpdate,
     StudioVariantCreate,
+    StudioVariantUpdate,
 )
 
 
@@ -320,11 +323,27 @@ def get_studio_overview() -> dict:
             for lb in lb_rows
         ]
 
+        all_variants = [
+            {
+                "id": var["id"],
+                "sku": var["sku"],
+                "product_id": prod["id"],
+                "product_name": prod["name"],
+                "product_status": prod["status"],
+                "size": var["size"],
+                "color": var["color"],
+                "price": var["price"],
+            }
+            for prod in products
+            for var in prod["variants"]
+        ]
+
         return {
             "collections": collections,
             "products": products,
             "categories": categories,
             "lookbooks": lookbooks,
+            "all_variants": all_variants,
         }
 
 
@@ -991,3 +1010,307 @@ def add_product_image(product_id: int, req: StudioImageCreate) -> dict:
             (product_id, req.url, product_id, req.is_primary),
         )
         return cur.fetchone()
+
+
+def update_product_variant(variant_id: int, req: StudioVariantUpdate) -> dict:
+    """Оновити ціну, розмір, колір або вагу існуючого SKU-варіанта під FOR UPDATE."""
+    with get_connection() as conn, conn.transaction(), conn.cursor() as cur:
+        # 1. Блокуємо рядок SKU-варіанта FOR UPDATE та перевіряємо його існування
+        cur.execute(
+            """
+            SELECT id, product_id, sku, size, color, weight_grams, price
+            FROM product_variants
+            WHERE id = %s
+            FOR UPDATE
+            """,
+            (variant_id,),
+        )
+        existing = cur.fetchone()
+        if existing is None:
+            raise NotFoundError("SKU-варіант не знайдено")
+
+        # 2. Обчислюємо оновлені параметри з точною Decimal-ціною (NUMERIC(10, 2))
+        new_size = req.size if req.size is not None else existing["size"]
+        new_color = req.color if req.color is not None else existing["color"]
+        new_weight = (
+            req.weight_grams
+            if req.weight_grams is not None
+            else existing["weight_grams"]
+        )
+        new_price = (
+            Decimal(str(req.price)).quantize(Decimal("0.01"))
+            if req.price is not None
+            else existing["price"]
+        )
+
+        cur.execute(
+            """
+            UPDATE product_variants
+            SET size = %s,
+                color = %s,
+                weight_grams = %s,
+                price = %s
+            WHERE id = %s
+            RETURNING id, product_id, sku, size, color, weight_grams, price
+            """,
+            (new_size, new_color, new_weight, new_price, variant_id),
+        )
+        variant = cur.fetchone()
+
+        # 3. Підтягуємо агреговані залишки локацій для консистентного JSON Студії
+        cur.execute(
+            """
+            SELECT COALESCE(SUM(inv.stock_qty), 0) AS total_stock_qty,
+                   COALESCE(
+                       SUM(GREATEST(0, inv.stock_qty - inv.reserved_qty)), 0
+                   ) AS total_available_qty,
+                   COALESCE(
+                       SUM(
+                           CASE
+                               WHEN l.location_type = 'warehouse'
+                               THEN GREATEST(0, inv.stock_qty - inv.reserved_qty)
+                               ELSE 0
+                           END
+                       ),
+                       0
+                   ) AS warehouse_available_qty
+            FROM inventory inv
+            JOIN locations l ON l.id = inv.location_id AND l.is_active = TRUE
+            WHERE inv.variant_id = %s
+            """,
+            (variant_id,),
+        )
+        inv_row = cur.fetchone()
+        variant["price"] = money_float(variant["price"])
+        variant["total_stock_qty"] = int(inv_row["total_stock_qty"]) if inv_row else 0
+        variant["total_available_qty"] = (
+            int(inv_row["total_available_qty"]) if inv_row else 0
+        )
+        variant["warehouse_available_qty"] = (
+            int(inv_row["warehouse_available_qty"]) if inv_row else 0
+        )
+        return variant
+
+
+def _load_lookbook_by_id(cur, lookbook_id: int) -> dict:
+    """Завантажити повну картку одного образу Lookbook із прив'язаними моделями."""
+    # 1. Завантажуємо заголовок образу Lookbook разом із даними колекції
+    cur.execute(
+        """
+        SELECT lb.id, lb.collection_id,
+               c.slug AS collection_slug,
+               c.code AS collection_code,
+               c.title AS collection_title,
+               lb.code, lb.title, lb.subtitle, lb.image_url,
+               lb.sort_order, lb.is_active
+        FROM lookbooks lb
+        JOIN collections c ON c.id = lb.collection_id
+        WHERE lb.id = %s
+        """,
+        (lookbook_id,),
+    )
+    lb = cur.fetchone()
+    if lb is None:
+        raise NotFoundError("Образ Lookbook не знайдено")
+
+    # 2. Завантажуємо M:N моделі образу в порядку sort_order
+    cur.execute(
+        """
+        SELECT p.id AS product_id, p.slug
+        FROM lookbook_products lp
+        JOIN products p ON p.id = lp.product_id
+        WHERE lp.lookbook_id = %s
+        ORDER BY lp.sort_order, lp.product_id
+        """,
+        (lookbook_id,),
+    )
+    linked = cur.fetchall()
+    return {
+        "id": lb["id"],
+        "collection_id": lb["collection_id"],
+        "collection_slug": lb["collection_slug"],
+        "collection_code": lb["collection_code"],
+        "collection_title": lb["collection_title"],
+        "code": lb["code"],
+        "index": f"{lb['sort_order']:02d}",
+        "title": lb["title"],
+        "subtitle": lb["subtitle"],
+        "image_url": lb["image_url"],
+        "sort_order": lb["sort_order"],
+        "is_active": lb["is_active"],
+        "product_ids": [item["product_id"] for item in linked],
+        "slugs": [item["slug"] for item in linked],
+    }
+
+
+def create_lookbook(req: StudioLookbookCreate) -> dict:
+    """Створити новий образ Lookbook та зберегти його M:N зв'язки з моделями."""
+    try:
+        with get_connection() as conn, conn.transaction(), conn.cursor() as cur:
+            # 1. Перевіряємо існування колекції та всіх вказаних моделей
+            cur.execute(
+                "SELECT id FROM collections WHERE id = %s",
+                (req.collection_id,),
+            )
+            if cur.fetchone() is None:
+                raise NotFoundError("Обрану колекцію не знайдено")
+
+            if req.product_ids:
+                cur.execute(
+                    "SELECT id FROM products WHERE id = ANY(%s)",
+                    (req.product_ids,),
+                )
+                found_ids = {row["id"] for row in cur.fetchall()}
+                if len(found_ids) != len(req.product_ids):
+                    raise NotFoundError("Один або кілька обраних товарів не знайдено")
+
+            # 2. Визначаємо sort_order і створюємо запис у таблиці lookbooks
+            if "sort_order" in req.model_fields_set:
+                sort_order = req.sort_order
+            else:
+                cur.execute(
+                    "SELECT COALESCE(MAX(sort_order), 0) + 1 AS next_ord FROM lookbooks"
+                )
+                sort_order = int(cur.fetchone()["next_ord"])
+
+            cur.execute(
+                """
+                INSERT INTO lookbooks (
+                    collection_id, code, title, subtitle, image_url,
+                    sort_order, is_active
+                )
+                VALUES (%s, %s, %s, %s, %s, %s, %s)
+                RETURNING id
+                """,
+                (
+                    req.collection_id,
+                    req.code,
+                    req.title,
+                    req.subtitle.strip(),
+                    req.image_url,
+                    sort_order,
+                    req.is_active,
+                ),
+            )
+            lookbook_id = cur.fetchone()["id"]
+
+            # 3. Записуємо M:N склад lookbook_products у заданому порядку
+            for idx, pid in enumerate(req.product_ids, start=1):
+                cur.execute(
+                    """
+                    INSERT INTO lookbook_products (lookbook_id, product_id, sort_order)
+                    VALUES (%s, %s, %s)
+                    """,
+                    (lookbook_id, pid, idx),
+                )
+
+            return _load_lookbook_by_id(cur, lookbook_id)
+    except psycopg.errors.UniqueViolation as err:
+        raise ConflictError("Образ Lookbook із таким кодом уже існує") from err
+
+
+def update_lookbook(lookbook_id: int, req: StudioLookbookUpdate) -> dict:
+    """Оновити метадані образу Lookbook та атомарно замінити M:N lookbook_products."""
+    try:
+        with get_connection() as conn, conn.transaction(), conn.cursor() as cur:
+            # 1. Блокуємо образ Lookbook FOR UPDATE і перевіряємо його наявність
+            cur.execute(
+                """
+                SELECT id, collection_id, code, title, subtitle,
+                       image_url, sort_order, is_active
+                FROM lookbooks
+                WHERE id = %s
+                FOR UPDATE
+                """,
+                (lookbook_id,),
+            )
+            existing = cur.fetchone()
+            if existing is None:
+                raise NotFoundError("Образ Lookbook не знайдено")
+
+            # 2. Перевіряємо нову колекцію (якщо змінюється) й оновлюємо lookbooks
+            if req.collection_id is not None:
+                cur.execute(
+                    "SELECT id FROM collections WHERE id = %s",
+                    (req.collection_id,),
+                )
+                if cur.fetchone() is None:
+                    raise NotFoundError("Обрану колекцію не знайдено")
+
+            new_collection_id = (
+                req.collection_id
+                if req.collection_id is not None
+                else existing["collection_id"]
+            )
+            new_code = req.code if req.code is not None else existing["code"]
+            new_title = req.title if req.title is not None else existing["title"]
+            new_subtitle = (
+                req.subtitle.strip()
+                if req.subtitle is not None
+                else existing["subtitle"]
+            )
+            new_image_url = (
+                req.image_url if req.image_url is not None else existing["image_url"]
+            )
+            new_sort_order = (
+                req.sort_order if req.sort_order is not None else existing["sort_order"]
+            )
+            new_is_active = (
+                req.is_active if req.is_active is not None else existing["is_active"]
+            )
+
+            cur.execute(
+                """
+                UPDATE lookbooks
+                SET collection_id = %s,
+                    code = %s,
+                    title = %s,
+                    subtitle = %s,
+                    image_url = %s,
+                    sort_order = %s,
+                    is_active = %s
+                WHERE id = %s
+                """,
+                (
+                    new_collection_id,
+                    new_code,
+                    new_title,
+                    new_subtitle,
+                    new_image_url,
+                    new_sort_order,
+                    new_is_active,
+                    lookbook_id,
+                ),
+            )
+
+            # 3. Якщо передано product_ids — оновлюємо M:N склад lookbook_products
+            if req.product_ids is not None:
+                if req.product_ids:
+                    cur.execute(
+                        "SELECT id FROM products WHERE id = ANY(%s)",
+                        (req.product_ids,),
+                    )
+                    found_ids = {row["id"] for row in cur.fetchall()}
+                    if len(found_ids) != len(req.product_ids):
+                        raise NotFoundError(
+                            "Один або кілька обраних товарів не знайдено"
+                        )
+
+                cur.execute(
+                    "DELETE FROM lookbook_products WHERE lookbook_id = %s",
+                    (lookbook_id,),
+                )
+                for idx, pid in enumerate(req.product_ids, start=1):
+                    cur.execute(
+                        """
+                        INSERT INTO lookbook_products (
+                            lookbook_id, product_id, sort_order
+                        )
+                        VALUES (%s, %s, %s)
+                        """,
+                        (lookbook_id, pid, idx),
+                    )
+
+            return _load_lookbook_by_id(cur, lookbook_id)
+    except psycopg.errors.UniqueViolation as err:
+        raise ConflictError("Образ Lookbook із таким кодом уже існує") from err

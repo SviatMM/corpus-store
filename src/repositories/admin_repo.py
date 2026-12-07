@@ -299,24 +299,57 @@ def create_pos_order(
 
         subtotal = calculate_subtotal(items_to_buy)
         promo_row = None
+        user_promo_uses = 0
         if req.promo_code and req.promo_code.strip():
             cur.execute(
                 """
                 SELECT id, code, discount_type, discount_value,
-                       min_order_total, valid_until
+                       min_order_total, valid_until,
+                       is_active, max_uses, used_count, per_user_limit
                 FROM promo_codes
-                WHERE UPPER(code) = %s
+                WHERE UPPER(code) = UPPER(%s)
+                FOR UPDATE
                 """,
-                (req.promo_code.strip().upper(),),
+                (req.promo_code.strip(),),
             )
             promo_row = cur.fetchone()
             if promo_row is None:
                 raise StoreError(f"Промокод «{req.promo_code.strip()}» не знайдено")
 
+            cur.execute(
+                """
+                SELECT COUNT(*) AS cnt
+                FROM orders
+                WHERE user_id = %s
+                  AND promo_code_id = %s
+                  AND status NOT IN ('cancelled', 'expired')
+                """,
+                (customer["id"], promo_row["id"]),
+            )
+            user_promo_uses = int(cur.fetchone()["cnt"])
+
         try:
-            discount = calculate_discount(subtotal, promo_row)
+            discount = calculate_discount(
+                subtotal,
+                promo_row,
+                user_used_count=user_promo_uses,
+            )
         except ValueError as err:
             raise StoreError(str(err)) from err
+
+        if promo_row is not None:
+            cur.execute(
+                """
+                UPDATE promo_codes
+                SET used_count = used_count + 1
+                WHERE id = %s
+                  AND (max_uses IS NULL OR used_count < max_uses)
+                RETURNING used_count
+                """,
+                (promo_row["id"],),
+            )
+            if cur.fetchone() is None:
+                raise ConflictError("Ліміт використань промокоду вичерпано.")
 
         delivery_cost = strategy.calculate_cost(subtotal - discount)
         total = (subtotal - discount + delivery_cost).quantize(Decimal("0.01"))
@@ -973,3 +1006,374 @@ def update_user_admin(
             (user_id,),
         )
         return format_public_user(cur.fetchone())
+
+
+def get_store_bank_payments(limit: int = 50) -> list[dict]:
+    """Завантажити останні платежі CORPUS BANK у store_db разом із замовленнями."""
+    with get_connection() as conn, conn.cursor() as cur:
+        # 1. Вибираємо платежі провайдера corpus_bank із сумою, статусом і email
+        cur.execute(
+            """
+            SELECT p.id AS payment_id,
+                   o.id AS order_id,
+                   o.status AS order_status,
+                   o.total AS order_total,
+                   p.status AS payment_status,
+                   p.provider_payment_id,
+                   p.amount AS payment_amount,
+                   u.email AS customer_email,
+                   p.created_at
+            FROM payments p
+            JOIN orders o ON o.id = p.order_id
+            JOIN users u ON u.id = o.user_id
+            WHERE p.provider = 'corpus_bank'
+            ORDER BY p.created_at DESC, p.id DESC
+            LIMIT %s
+            """,
+            (limit,),
+        )
+        return [
+            {
+                "payment_id": row["payment_id"],
+                "order_id": row["order_id"],
+                "order_status": row["order_status"],
+                "order_total": money_float(row["order_total"]),
+                "payment_status": row["payment_status"],
+                "provider_payment_id": row["provider_payment_id"],
+                "payment_amount": money_float(row["payment_amount"]),
+                "customer_email": row["customer_email"],
+                "created_at": row["created_at"].isoformat(),
+            }
+            for row in cur.fetchall()
+        ]
+
+
+def list_pending_refund_outbox(limit: int = 30) -> list[dict]:
+    """Повернути невиконані outbox-події повторного банківського повернення."""
+    with get_connection() as conn, conn.cursor() as cur:
+        # 1. Завантажуємо pending-задачі рефанду, відсортовані від найсвіжіших
+        cur.execute(
+            """
+            SELECT id, aggregate_type, aggregate_id, event_type,
+                   payload_json, status, created_at
+            FROM outbox_events
+            WHERE status = 'pending'
+              AND event_type IN (
+                  'payment.refund_retry_required',
+                  'payment.late_webhook_refund_needed'
+              )
+            ORDER BY created_at DESC
+            LIMIT %s
+            """,
+            (limit,),
+        )
+        return [
+            {
+                "id": str(row["id"]),
+                "aggregate_type": row["aggregate_type"],
+                "aggregate_id": row["aggregate_id"],
+                "event_type": row["event_type"],
+                "payload": row["payload_json"],
+                "status": row["status"],
+                "created_at": row["created_at"].isoformat(),
+            }
+            for row in cur.fetchall()
+        ]
+
+
+def get_outbox_event(event_id: str) -> dict | None:
+    """Знайти одну подію в outbox_events за UUID-ідентифікатором."""
+    # 1. Валідуємо формат UUID перед запитом у PostgreSQL
+    try:
+        parsed_id = str(uuid.UUID(str(event_id)))
+    except ValueError:
+        return None
+
+    # 2. Завантажуємо запис події разом із JSONB-пейлоадом
+    with get_connection() as conn, conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT id, aggregate_type, aggregate_id, event_type,
+                   payload_json, status, created_at
+            FROM outbox_events
+            WHERE id = %s::uuid
+            """,
+            (parsed_id,),
+        )
+        row = cur.fetchone()
+        if row is None:
+            return None
+        return {
+            "id": str(row["id"]),
+            "aggregate_type": row["aggregate_type"],
+            "aggregate_id": row["aggregate_id"],
+            "event_type": row["event_type"],
+            "payload": row["payload_json"],
+            "status": row["status"],
+            "created_at": row["created_at"].isoformat(),
+        }
+
+
+def mark_outbox_event_published(event_id: str) -> bool:
+    """Позначити подію outbox_events як published після успішного рефанду."""
+    # 1. Валідуємо формат UUID перед оновленням запису
+    try:
+        parsed_id = str(uuid.UUID(str(event_id)))
+    except ValueError:
+        return False
+
+    # 2. Оновлюємо статус події на published у транзакції
+    with get_connection() as conn, conn.transaction(), conn.cursor() as cur:
+        cur.execute(
+            """
+            UPDATE outbox_events
+            SET status = 'published'
+            WHERE id = %s::uuid
+            RETURNING id
+            """,
+            (parsed_id,),
+        )
+        return cur.fetchone() is not None
+
+
+def get_sales_analytics(location_id: int | None = None) -> dict:
+    """Порахувати KPI продажів, канали, локації, топ-5 товарів і low-stock alerts."""
+    # 1. Звільняємо прострочені резерви перед підрахунком аналітики та залишків
+    release_expired_reservations()
+
+    with get_connection() as conn, conn.cursor() as cur:
+        loc_filter_sql = (
+            "WHERE COALESCE(o.fulfillment_location_id, s.source_location_id) = %s"
+            if location_id is not None
+            else ""
+        )
+        loc_params = (location_id,) if location_id is not None else ()
+
+        # 2. Рахуємо ключові KPI (GMV, замовлення, середній чек AOV і відсоток рефандів)
+        cur.execute(
+            f"""
+            SELECT COALESCE(
+                       SUM(
+                           CASE
+                               WHEN o.status IN (
+                                   'paid', 'packing', 'shipped', 'delivered'
+                               )
+                               THEN o.total
+                               ELSE 0
+                           END
+                       ),
+                       0
+                   ) AS gmv_paid,
+                   COUNT(*) AS orders_total,
+                   COUNT(*) FILTER (
+                       WHERE o.status IN ('paid', 'packing', 'shipped', 'delivered')
+                   ) AS orders_paid,
+                   COUNT(*) FILTER (WHERE o.status = 'refunded') AS orders_refunded
+            FROM orders o
+            LEFT JOIN shipments s ON s.order_id = o.id
+            {loc_filter_sql}
+            """,
+            loc_params,
+        )
+        kpi_row = cur.fetchone()
+        gmv_paid_dec = Decimal(str(kpi_row["gmv_paid"])).quantize(Decimal("0.01"))
+        orders_total = int(kpi_row["orders_total"])
+        orders_paid = int(kpi_row["orders_paid"])
+        orders_refunded = int(kpi_row["orders_refunded"])
+
+        aov_dec = (
+            (gmv_paid_dec / Decimal(orders_paid)).quantize(Decimal("0.01"))
+            if orders_paid > 0
+            else Decimal("0.00")
+        )
+        refund_rate_dec = (
+            (
+                Decimal(orders_refunded) * Decimal("100") / Decimal(orders_total)
+            ).quantize(Decimal("0.01"))
+            if orders_total > 0
+            else Decimal("0.00")
+        )
+        kpi = {
+            "gmv_paid": money_float(gmv_paid_dec),
+            "orders_total": orders_total,
+            "orders_paid": orders_paid,
+            "orders_refunded": orders_refunded,
+            "aov": money_float(aov_dec),
+            "refund_rate_pct": money_float(refund_rate_dec),
+        }
+
+        # 3. Агрегуємо продажі за каналами (web, pos, phone)
+        cur.execute(
+            f"""
+            SELECT o.channel,
+                   COUNT(*) AS orders,
+                   COALESCE(
+                       SUM(
+                           CASE
+                               WHEN o.status IN (
+                                   'paid', 'packing', 'shipped', 'delivered'
+                               )
+                               THEN o.total
+                               ELSE 0
+                           END
+                       ),
+                       0
+                   ) AS revenue
+            FROM orders o
+            LEFT JOIN shipments s ON s.order_id = o.id
+            {loc_filter_sql}
+            GROUP BY o.channel
+            ORDER BY revenue DESC, orders DESC, o.channel
+            """,
+            loc_params,
+        )
+        by_channel = [
+            {
+                "channel": row["channel"],
+                "orders": int(row["orders"]),
+                "revenue": money_float(row["revenue"]),
+            }
+            for row in cur.fetchall()
+        ]
+
+        # 4. Агрегуємо продажі за активними локаціями (склад і 4 простори)
+        loc_where_extra = "AND l.id = %s" if location_id is not None else ""
+        cur.execute(
+            f"""
+            WITH scoped_orders AS (
+                SELECT o.id,
+                       o.status,
+                       o.total,
+                       COALESCE(o.fulfillment_location_id, s.source_location_id)
+                           AS loc_id
+                FROM orders o
+                LEFT JOIN shipments s ON s.order_id = o.id
+            )
+            SELECT l.id AS location_id,
+                   l.code,
+                   l.name,
+                   COUNT(so.id) AS orders,
+                   COALESCE(
+                       SUM(
+                           CASE
+                               WHEN so.status IN (
+                                   'paid', 'packing', 'shipped', 'delivered'
+                               )
+                               THEN so.total
+                               ELSE 0
+                           END
+                       ),
+                       0
+                   ) AS revenue
+            FROM locations l
+            LEFT JOIN scoped_orders so ON so.loc_id = l.id
+            WHERE l.is_active = TRUE
+              {loc_where_extra}
+            GROUP BY l.id, l.code, l.name
+            ORDER BY revenue DESC, l.id
+            """,
+            loc_params,
+        )
+        by_location = [
+            {
+                "location_id": row["location_id"],
+                "code": row["code"],
+                "name": row["name"],
+                "orders": int(row["orders"]),
+                "revenue": money_float(row["revenue"]),
+            }
+            for row in cur.fetchall()
+        ]
+
+        # 5. Обираємо топ-5 моделей за проданими одиницями та виторгом
+        top_loc_extra = (
+            "AND COALESCE(o.fulfillment_location_id, s.source_location_id) = %s"
+            if location_id is not None
+            else ""
+        )
+        cur.execute(
+            f"""
+            SELECT p.id AS product_id,
+                   p.slug,
+                   p.name,
+                   COALESCE(SUM(oi.quantity), 0) AS units_sold,
+                   COALESCE(SUM(oi.line_total), 0) AS revenue
+            FROM order_items oi
+            JOIN orders o ON o.id = oi.order_id
+            LEFT JOIN shipments s ON s.order_id = o.id
+            JOIN product_variants pv ON pv.id = oi.variant_id
+            JOIN products p ON p.id = pv.product_id
+            WHERE o.status IN ('paid', 'packing', 'shipped', 'delivered')
+              {top_loc_extra}
+            GROUP BY p.id, p.slug, p.name
+            ORDER BY units_sold DESC, revenue DESC, p.id
+            LIMIT 5
+            """,
+            loc_params,
+        )
+        top_products = [
+            {
+                "product_id": row["product_id"],
+                "slug": row["slug"],
+                "name": row["name"],
+                "units_sold": int(row["units_sold"]),
+                "revenue": money_float(row["revenue"]),
+            }
+            for row in cur.fetchall()
+        ]
+
+        # 6. Збираємо топ-20 попереджень про критичний залишок (<= 3 шт.)
+        inv_loc_extra = "AND i.location_id = %s" if location_id is not None else ""
+        cur.execute(
+            f"""
+            SELECT i.location_id,
+                   l.code AS location_code,
+                   l.name AS location_name,
+                   pv.id AS variant_id,
+                   pv.sku,
+                   pv.size,
+                   pv.color,
+                   p.id AS product_id,
+                   p.name AS product_name,
+                   i.stock_qty,
+                   i.reserved_qty,
+                   GREATEST(0, i.stock_qty - i.reserved_qty) AS available_qty
+            FROM inventory i
+            JOIN locations l ON l.id = i.location_id
+            JOIN product_variants pv ON pv.id = i.variant_id
+            JOIN products p ON p.id = pv.product_id
+            WHERE p.status = 'published'
+              AND p.is_active = TRUE
+              AND l.is_active = TRUE
+              AND (i.stock_qty - i.reserved_qty) <= 3
+              {inv_loc_extra}
+            ORDER BY (i.stock_qty - i.reserved_qty) ASC, i.location_id, pv.id
+            LIMIT 20
+            """,
+            loc_params,
+        )
+        low_stock_alerts = [
+            {
+                "location_id": row["location_id"],
+                "location_code": row["location_code"],
+                "location_name": row["location_name"],
+                "variant_id": row["variant_id"],
+                "sku": row["sku"],
+                "size": row["size"],
+                "color": row["color"],
+                "product_id": row["product_id"],
+                "product_name": row["product_name"],
+                "stock_qty": int(row["stock_qty"]),
+                "reserved_qty": int(row["reserved_qty"]),
+                "available_qty": int(row["available_qty"]),
+            }
+            for row in cur.fetchall()
+        ]
+
+        return {
+            "kpi": kpi,
+            "by_channel": by_channel,
+            "by_location": by_location,
+            "top_products": top_products,
+            "low_stock_alerts": low_stock_alerts,
+        }
