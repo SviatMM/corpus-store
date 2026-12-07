@@ -1,6 +1,51 @@
-"""Репозиторій каталогу, категорій, локацій і залишків inventory (без N+1)."""
+"""Репозиторій каталогу, фасетів, пагінації, локацій і залишків (без N+1)."""
+
+from decimal import Decimal
 
 from db.connection import escape_ilike, get_connection, money_float
+
+_SIZE_ORDER: dict[str, int] = {
+    "XXS": 0,
+    "XS": 1,
+    "S": 2,
+    "M": 3,
+    "L": 4,
+    "XL": 5,
+    "XXL": 6,
+    "XXXL": 7,
+}
+
+_SORT_ORDER_SQL: dict[str, str] = {
+    "default": (
+        "CASE WHEN EXISTS ("
+        "SELECT 1 FROM product_variants pv "
+        "JOIN inventory inv ON inv.variant_id = pv.id "
+        "JOIN locations loc ON loc.id = inv.location_id "
+        "WHERE pv.product_id = p.id AND loc.is_active = TRUE "
+        "AND (inv.stock_qty - inv.reserved_qty) > 0"
+        ") THEN 1 ELSE 0 END DESC, p.id ASC"
+    ),
+    "price_asc": (
+        "(SELECT MIN(pv.price) FROM product_variants pv "
+        "WHERE pv.product_id = p.id) ASC NULLS LAST, p.id ASC"
+    ),
+    "price_desc": (
+        "(SELECT MIN(pv.price) FROM product_variants pv "
+        "WHERE pv.product_id = p.id) DESC NULLS LAST, p.id ASC"
+    ),
+    "newest": "p.id DESC",
+}
+
+
+def _size_sort_key(size: str) -> tuple[int, int, str]:
+    """Визначити природний порядок розмірів: одяг, взуття, One Size / об'єм."""
+    # 1. Класифікуємо розмір у групу для зрозумілого сортування в UI-фасетах
+    upper = size.strip().upper()
+    if upper in _SIZE_ORDER:
+        return (0, _SIZE_ORDER[upper], upper)
+    if upper.isdigit():
+        return (1, int(upper), upper)
+    return (2, 0, upper)
 
 
 def list_locations() -> list[dict]:
@@ -31,8 +76,8 @@ def list_categories() -> list[dict]:
         return cur.fetchall()
 
 
-def _attach_product_relations(cur, products: list[dict]) -> list[dict]:
-    """Пакетно прикріпити SKU, залишки по 5 локаціях і фото (без N+1)."""
+def attach_product_relations(cur, products: list[dict]) -> list[dict]:
+    """Пакетно прикріпити SKU, залишки по 5 локаціях, фото й колекції (без N+1)."""
     if not products:
         return []
 
@@ -140,61 +185,159 @@ def _attach_product_relations(cur, products: list[dict]) -> list[dict]:
     return products
 
 
+def _build_product_filters(
+    *,
+    query: str = "",
+    category: str = "",
+    collection: str | None = None,
+    size: str | None = None,
+    color: str | None = None,
+    min_price: Decimal | None = None,
+    max_price: Decimal | None = None,
+    in_stock: bool = False,
+    location_id: int | None = None,
+) -> tuple[str, list[object]]:
+    """Побудувати параметризований блок WHERE і список параметрів каталогу."""
+    # 1. Базові умови вітрини: лише активні опубліковані моделі
+    conditions: list[str] = ["p.is_active = TRUE", "p.status = 'published'"]
+    params: list[object] = []
+
+    # 2. Фільтруємо за категорією (назва або slug) та опублікованою колекцією
+    clean_category = category.strip()
+    if clean_category and clean_category != "Усі":
+        conditions.append(
+            "(c.name = %s OR pc.name = %s "
+            "OR LOWER(c.slug) = LOWER(%s) OR LOWER(pc.slug) = LOWER(%s))"
+        )
+        params.extend([clean_category] * 4)
+
+    clean_collection = (collection or "").strip()
+    if clean_collection and clean_collection != "Усі":
+        conditions.append(
+            """
+            EXISTS (
+                SELECT 1
+                FROM collection_products cp
+                JOIN collections col ON col.id = cp.collection_id
+                WHERE cp.product_id = p.id
+                  AND col.status = 'published'
+                  AND LOWER(col.slug) = LOWER(%s)
+            )
+            """
+        )
+        params.append(clean_collection)
+
+    # 3. Додаємо безпечний повнотекстовий пошук ILIKE з екрануванням ESCAPE
+    clean_query = query.strip()
+    if clean_query:
+        pattern = f"%{escape_ilike(clean_query)}%"
+        conditions.append(
+            r"""
+            (
+                p.name ILIKE %s ESCAPE '\'
+                OR p.brand ILIKE %s ESCAPE '\'
+                OR c.name ILIKE %s ESCAPE '\'
+                OR EXISTS (
+                    SELECT 1 FROM product_variants pv
+                    WHERE pv.product_id = p.id
+                      AND (
+                          pv.size ILIKE %s ESCAPE '\'
+                          OR pv.color ILIKE %s ESCAPE '\'
+                          OR pv.sku ILIKE %s ESCAPE '\'
+                      )
+                )
+            )
+            """
+        )
+        params.extend([pattern] * 6)
+
+    # 4. Об'єднуємо фасетні фільтри SKU та залишків в один атомарний EXISTS
+    variant_conditions: list[str] = ["pv.product_id = p.id"]
+    variant_params: list[object] = []
+
+    clean_size = (size or "").strip()
+    if clean_size:
+        variant_conditions.append("LOWER(pv.size) = LOWER(%s)")
+        variant_params.append(clean_size)
+
+    clean_color = (color or "").strip()
+    if clean_color:
+        variant_conditions.append("LOWER(pv.color) = LOWER(%s)")
+        variant_params.append(clean_color)
+
+    if min_price is not None:
+        variant_conditions.append("pv.price >= %s")
+        variant_params.append(min_price)
+
+    if max_price is not None:
+        variant_conditions.append("pv.price <= %s")
+        variant_params.append(max_price)
+
+    if location_id is not None:
+        variant_conditions.append(
+            """
+            EXISTS (
+                SELECT 1
+                FROM inventory inv
+                JOIN locations loc ON loc.id = inv.location_id
+                WHERE inv.variant_id = pv.id
+                  AND inv.location_id = %s
+                  AND loc.is_active = TRUE
+                  AND (inv.stock_qty - inv.reserved_qty) > 0
+            )
+            """
+        )
+        variant_params.append(location_id)
+    elif in_stock:
+        variant_conditions.append(
+            """
+            EXISTS (
+                SELECT 1
+                FROM inventory inv
+                JOIN locations loc ON loc.id = inv.location_id
+                WHERE inv.variant_id = pv.id
+                  AND loc.is_active = TRUE
+                  AND (inv.stock_qty - inv.reserved_qty) > 0
+            )
+            """
+        )
+
+    if len(variant_conditions) > 1:
+        variant_where = " AND ".join(variant_conditions)
+        conditions.append(
+            f"EXISTS (SELECT 1 FROM product_variants pv WHERE {variant_where})"
+        )
+        params.extend(variant_params)
+
+    # 5. Повертаємо готовий параметризований WHERE та значення параметрів
+    return "WHERE " + " AND ".join(conditions), params
+
+
 def search_products(
     query: str = "",
     category: str = "",
     collection: str | None = None,
+    size: str | None = None,
+    color: str | None = None,
+    min_price: Decimal | None = None,
+    max_price: Decimal | None = None,
+    in_stock: bool = False,
+    location_id: int | None = None,
 ) -> list[dict]:
-    """Знайти опубліковані моделі за текстом, категорією й колекцією з SKU та фото."""
+    """Знайти опубліковані моделі за текстом, категорією, колекцією і фасетами."""
     with get_connection() as conn, conn.cursor() as cur:
-        # 1. Перевіряємо фільтри пошуку й будуємо параметризований WHERE з ESCAPE
-        conditions = ["p.is_active = TRUE", "p.status = 'published'"]
-        params: list[str] = []
-
-        if category and category != "Усі":
-            conditions.append("(c.name = %s OR pc.name = %s)")
-            params.extend([category, category])
-
-        clean_collection = (collection or "").strip()
-        if clean_collection and clean_collection != "Усі":
-            conditions.append(
-                """
-                EXISTS (
-                    SELECT 1
-                    FROM collection_products cp
-                    JOIN collections col ON col.id = cp.collection_id
-                    WHERE cp.product_id = p.id
-                      AND col.status = 'published'
-                      AND LOWER(col.slug) = LOWER(%s)
-                )
-                """
-            )
-            params.append(clean_collection)
-
-        clean_query = query.strip()
-        if clean_query:
-            pattern = f"%{escape_ilike(clean_query)}%"
-            conditions.append(
-                r"""
-                (
-                    p.name ILIKE %s ESCAPE '\'
-                    OR p.brand ILIKE %s ESCAPE '\'
-                    OR c.name ILIKE %s ESCAPE '\'
-                    OR EXISTS (
-                        SELECT 1 FROM product_variants pv
-                        WHERE pv.product_id = p.id
-                          AND (
-                              pv.size ILIKE %s ESCAPE '\'
-                              OR pv.color ILIKE %s ESCAPE '\'
-                              OR pv.sku ILIKE %s ESCAPE '\'
-                          )
-                    )
-                )
-                """
-            )
-            params.extend([pattern] * 6)
-
-        where_sql = "WHERE " + " AND ".join(conditions)
+        # 1. Будуємо параметризовані умови WHERE для всіх активних фільтрів
+        where_sql, params = _build_product_filters(
+            query=query,
+            category=category,
+            collection=collection,
+            size=size,
+            color=color,
+            min_price=min_price,
+            max_price=max_price,
+            in_stock=in_stock,
+            location_id=location_id,
+        )
 
         # 2. Завантажуємо опубліковані моделі з категоріями та приєднуємо зв'язки
         cur.execute(
@@ -210,11 +353,130 @@ def search_products(
             """,
             params,
         )
-        return _attach_product_relations(cur, cur.fetchall())
+        return attach_product_relations(cur, cur.fetchall())
+
+
+def search_products_page(
+    *,
+    query: str = "",
+    category: str = "",
+    collection: str | None = None,
+    size: str | None = None,
+    color: str | None = None,
+    min_price: Decimal | None = None,
+    max_price: Decimal | None = None,
+    in_stock: bool = False,
+    location_id: int | None = None,
+    sort: str = "default",
+    page: int = 1,
+    limit: int = 50,
+) -> tuple[list[dict], int]:
+    """Завантажити одну сторінку каталогу з фасетами, сортуванням і загальним COUNT."""
+    with get_connection() as conn, conn.cursor() as cur:
+        # 1. Будуємо параметризовані фільтри WHERE та безпечний ORDER BY зі словника
+        where_sql, params = _build_product_filters(
+            query=query,
+            category=category,
+            collection=collection,
+            size=size,
+            color=color,
+            min_price=min_price,
+            max_price=max_price,
+            in_stock=in_stock,
+            location_id=location_id,
+        )
+        order_sql = _SORT_ORDER_SQL.get(sort, _SORT_ORDER_SQL["default"])
+        offset = (page - 1) * limit
+
+        # 2. Рахуємо загальну кількість знайдених моделей для коректної пагінації
+        cur.execute(
+            f"""
+            SELECT COUNT(*) AS total
+            FROM products p
+            JOIN categories c ON c.id = p.category_id
+            LEFT JOIN categories pc ON pc.id = c.parent_id
+            {where_sql}
+            """,
+            params,
+        )
+        total = int(cur.fetchone()["total"])
+        if total == 0:
+            return [], 0
+
+        # 3. Завантажуємо лише поточну сторінку та пакетно приєднуємо SKU, фото й сток
+        cur.execute(
+            f"""
+            SELECT p.id, p.slug, p.name, p.brand, p.description, p.safety_cert,
+                   p.status, c.name AS category,
+                   COALESCE(pc.name, c.name) AS root_category
+            FROM products p
+            JOIN categories c ON c.id = p.category_id
+            LEFT JOIN categories pc ON pc.id = c.parent_id
+            {where_sql}
+            ORDER BY {order_sql}
+            LIMIT %s OFFSET %s
+            """,
+            [*params, limit, offset],
+        )
+        return attach_product_relations(cur, cur.fetchall()), total
+
+
+def get_catalog_facets() -> dict:
+    """Повернути доступні фасети каталогу: розміри, кольори, ціни та локації."""
+    with get_connection() as conn, conn.cursor() as cur:
+        # 1. Агрегуємо унікальні розміри, кольори та діапазон цін опублікованих моделей
+        cur.execute(
+            """
+            SELECT
+                COALESCE(
+                    ARRAY_AGG(DISTINCT pv.size) FILTER (WHERE pv.size IS NOT NULL),
+                    ARRAY[]::TEXT[]
+                ) AS sizes,
+                COALESCE(
+                    ARRAY_AGG(DISTINCT pv.color ORDER BY pv.color)
+                        FILTER (WHERE pv.color IS NOT NULL),
+                    ARRAY[]::TEXT[]
+                ) AS colors,
+                MIN(pv.price) AS min_price,
+                MAX(pv.price) AS max_price
+            FROM product_variants pv
+            JOIN products p ON p.id = pv.product_id
+            WHERE p.is_active = TRUE AND p.status = 'published'
+            """
+        )
+        agg = cur.fetchone() or {}
+
+        # 2. Завантажуємо активні локації (склад + простори) для фільтра наявності
+        cur.execute(
+            """
+            SELECT id, code, name, city
+            FROM locations
+            WHERE is_active = TRUE
+            ORDER BY CASE WHEN location_type = 'warehouse' THEN 0 ELSE 1 END, id
+            """
+        )
+        locations = cur.fetchall()
+
+        # 3. Сортуємо розміри у природному порядку і повертаємо словник фасетів
+        raw_sizes = agg.get("sizes") or []
+        raw_colors = agg.get("colors") or []
+        min_price = (
+            money_float(agg["min_price"]) if agg.get("min_price") is not None else 0.0
+        )
+        max_price = (
+            money_float(agg["max_price"]) if agg.get("max_price") is not None else 0.0
+        )
+        return {
+            "sizes": sorted(raw_sizes, key=_size_sort_key),
+            "colors": list(raw_colors),
+            "min_price": min_price,
+            "max_price": max_price,
+            "locations": locations,
+        }
 
 
 def get_product_by_slug(slug: str) -> dict | None:
-    """Завантажити картку опублікованої моделі за slug із SKU, залишками й фото."""
+    """Завантажити картку опублікованої моделі за slug із SKU, фото й Lookbook."""
     with get_connection() as conn, conn.cursor() as cur:
         # 1. Завантажуємо опубліковану модель із категорією за унікальним slug
         cur.execute(
@@ -233,8 +495,27 @@ def get_product_by_slug(slug: str) -> dict | None:
         if product is None:
             return None
 
-        # 2. Повертаємо збагачену картку моделі з варіантами, фото й колекціями
-        return _attach_product_relations(cur, [product])[0]
+        # 2. Прикріплюємо SKU-варіанти, залишки, зображення й колекції
+        enriched = attach_product_relations(cur, [product])[0]
+
+        # 3. Завантажуємо активні сцени Lookbook опублікованих колекцій із цією моделлю
+        cur.execute(
+            """
+            SELECT lb.id, lb.code, lb.title, lb.image_url
+            FROM lookbook_products lp
+            JOIN lookbooks lb ON lb.id = lp.lookbook_id
+            JOIN collections col ON col.id = lb.collection_id
+            WHERE lp.product_id = %s
+              AND lb.is_active = TRUE
+              AND col.status = 'published'
+            ORDER BY lb.sort_order, lb.id
+            """,
+            (enriched["id"],),
+        )
+        enriched["lookbooks"] = cur.fetchall()
+
+        # 4. Повертаємо повну картку моделі з образами Lookbook
+        return enriched
 
 
 def list_published_collections() -> list[dict]:
