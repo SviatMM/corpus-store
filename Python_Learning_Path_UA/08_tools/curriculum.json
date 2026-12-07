@@ -1,0 +1,1303 @@
+{
+  "schema_version": 1,
+  "pack_version": "1.0",
+  "created": "2026-09-16",
+  "learning_model": "practice_spiral_with_skill_gates",
+  "goals": [
+    {
+      "id": "G01",
+      "path": "01_goals/G01_READ_CODE.md",
+      "title": "Я розумію виконання невеликої програми",
+      "steps": [
+        "G01-01",
+        "G01-02",
+        "G01-03",
+        "G01-04",
+        "G01-05",
+        "G01-06"
+      ]
+    },
+    {
+      "id": "G02",
+      "path": "01_goals/G02_DESIGN_SMALL.md",
+      "title": "Я самостійно розкладаю невелику задачу на код",
+      "steps": [
+        "G02-01",
+        "G02-02",
+        "G02-03",
+        "G02-04",
+        "G02-05",
+        "G02-06"
+      ]
+    },
+    {
+      "id": "G03",
+      "path": "01_goals/G03_FILES_DATA.md",
+      "title": "Я створюю корисні скрипти для файлів і даних",
+      "steps": [
+        "G03-01",
+        "G03-02",
+        "G03-03",
+        "G03-04",
+        "G03-05",
+        "G03-06"
+      ]
+    },
+    {
+      "id": "G04",
+      "path": "01_goals/G04_MAINTAINABLE_TOOL.md",
+      "title": "Я перетворюю скрипт на підтримуваний інструмент",
+      "steps": [
+        "G04-01",
+        "G04-02",
+        "G04-03",
+        "G04-04",
+        "G04-05",
+        "G04-06"
+      ]
+    },
+    {
+      "id": "G05",
+      "path": "01_goals/G05_API.md",
+      "title": "Я інтегрую зовнішні API",
+      "steps": [
+        "G05-01",
+        "G05-02",
+        "G05-03",
+        "G05-04",
+        "G05-05",
+        "G05-06"
+      ]
+    },
+    {
+      "id": "G06",
+      "path": "01_goals/G06_DATABASE.md",
+      "title": "Я зберігаю стан і працюю з базою даних",
+      "steps": [
+        "G06-01",
+        "G06-02",
+        "G06-03",
+        "G06-04",
+        "G06-05",
+        "G06-06"
+      ]
+    },
+    {
+      "id": "G07",
+      "path": "01_goals/G07_EXECUTION.md",
+      "title": "Я обґрунтовано ускладнюю виконання програми",
+      "steps": [
+        "G07-01",
+        "G07-02",
+        "G07-03",
+        "G07-04",
+        "G07-05",
+        "G07-06"
+      ]
+    },
+    {
+      "id": "G08",
+      "path": "01_goals/G08_FINISH_PROJECT.md",
+      "title": "Я доводжу обраний інструмент до завершеного стану",
+      "steps": [
+        "G08-01",
+        "G08-02",
+        "G08-03",
+        "G08-04",
+        "G08-05",
+        "G08-06"
+      ]
+    },
+    {
+      "id": "G09",
+      "path": "01_goals/G09_EXISTING_CODE.md",
+      "title": "Я виконую обмежену задачу в чужому коді",
+      "steps": [
+        "G09-01",
+        "G09-02",
+        "G09-03",
+        "G09-04",
+        "G09-05",
+        "G09-06"
+      ]
+    }
+  ],
+  "steps": [
+    {
+      "id": "G01-01",
+      "title": "Запусти одну зрозумілу дію",
+      "prerequisites": [],
+      "topics": [
+        "K01"
+      ],
+      "terms": [
+        "інтерпретатор",
+        "скрипт"
+      ]
+    },
+    {
+      "id": "G01-02",
+      "title": "Збережи суму під зрозумілим ім’ям",
+      "prerequisites": [
+        "G01-01"
+      ],
+      "topics": [
+        "K02"
+      ],
+      "terms": [
+        "значення",
+        "змінна",
+        "тип",
+        "присвоєння"
+      ]
+    },
+    {
+      "id": "G01-03",
+      "title": "Вибери дію за умовою",
+      "prerequisites": [
+        "G01-02"
+      ],
+      "topics": [
+        "K03"
+      ],
+      "terms": [
+        "умова",
+        "порівняння",
+        "bool",
+        "гілка"
+      ]
+    },
+    {
+      "id": "G01-04",
+      "title": "Повтори відому дію для кількох покупок",
+      "prerequisites": [
+        "G01-03"
+      ],
+      "topics": [
+        "K04"
+      ],
+      "terms": [
+        "цикл",
+        "ітерація",
+        "лічильник"
+      ]
+    },
+    {
+      "id": "G01-05",
+      "title": "Використай одне правило через функцію",
+      "prerequisites": [
+        "G01-03",
+        "G01-04"
+      ],
+      "topics": [
+        "K05"
+      ],
+      "terms": [
+        "функція",
+        "визначення",
+        "виклик",
+        "параметр",
+        "аргумент",
+        "return"
+      ]
+    },
+    {
+      "id": "G01-06",
+      "title": "Знайди просту помилку й підтвердь основу",
+      "prerequisites": [
+        "G01-05"
+      ],
+      "topics": [
+        "K11",
+        "K13"
+      ],
+      "terms": [
+        "помилка",
+        "налагодження",
+        "очікуваний результат"
+      ]
+    },
+    {
+      "id": "G02-01",
+      "title": "Вибери форму даних",
+      "prerequisites": [
+        "G01-06"
+      ],
+      "topics": [
+        "K07"
+      ],
+      "terms": [
+        "list",
+        "dict",
+        "ключ",
+        "індекс",
+        "set",
+        "tuple"
+      ]
+    },
+    {
+      "id": "G02-02",
+      "title": "Перетвори текст на потрібні значення",
+      "prerequisites": [
+        "G02-01"
+      ],
+      "topics": [
+        "K08"
+      ],
+      "terms": [
+        "перетворення типу",
+        "рядок",
+        "форматування"
+      ]
+    },
+    {
+      "id": "G02-03",
+      "title": "Контролюй вхід, результат і зміну даних",
+      "prerequisites": [
+        "G02-02"
+      ],
+      "topics": [
+        "K05",
+        "K06"
+      ],
+      "terms": [
+        "область видимості",
+        "мутація",
+        "побічний ефект"
+      ]
+    },
+    {
+      "id": "G02-04",
+      "title": "Збери перетворення в зрозумілий алгоритм",
+      "prerequisites": [
+        "G02-03"
+      ],
+      "topics": [
+        "K09"
+      ],
+      "terms": [
+        "фільтрація",
+        "групування",
+        "сортування",
+        "дедуплікація"
+      ]
+    },
+    {
+      "id": "G02-05",
+      "title": "Склади контракт для себе й AI",
+      "prerequisites": [
+        "G02-04"
+      ],
+      "topics": [
+        "K10",
+        "K32"
+      ],
+      "terms": [
+        "контракт",
+        "валідація",
+        "анотація типу"
+      ]
+    },
+    {
+      "id": "G02-06",
+      "title": "Перевір власне рішення",
+      "prerequisites": [
+        "G02-05"
+      ],
+      "topics": [
+        "K13",
+        "K11"
+      ],
+      "terms": [
+        "тест",
+        "assert",
+        "граничний випадок"
+      ]
+    },
+    {
+      "id": "G03-01",
+      "title": "Прочитай файл за зрозумілим шляхом",
+      "prerequisites": [
+        "G02-03"
+      ],
+      "topics": [
+        "K17"
+      ],
+      "terms": [
+        "шлях",
+        "робоча папка",
+        "UTF-8",
+        "with"
+      ]
+    },
+    {
+      "id": "G03-02",
+      "title": "Розбери JSON і CSV",
+      "prerequisites": [
+        "G03-01",
+        "G02-05"
+      ],
+      "topics": [
+        "K18"
+      ],
+      "terms": [
+        "JSON",
+        "CSV",
+        "парсинг",
+        "серіалізація"
+      ]
+    },
+    {
+      "id": "G03-03",
+      "title": "Передбач очікувані помилки",
+      "prerequisites": [
+        "G03-02",
+        "G02-06"
+      ],
+      "topics": [
+        "K12",
+        "K11"
+      ],
+      "terms": [
+        "виняток",
+        "try/except",
+        "ValueError"
+      ]
+    },
+    {
+      "id": "G03-04",
+      "title": "Перевір межі доступу й повторний запуск",
+      "prerequisites": [
+        "G03-03"
+      ],
+      "topics": [
+        "K16",
+        "K17"
+      ],
+      "terms": [
+        "dry-run",
+        "перезапис",
+        "символічне посилання"
+      ]
+    },
+    {
+      "id": "G03-05",
+      "title": "Об’єднай кроки у файловий скрипт",
+      "prerequisites": [
+        "G03-04"
+      ],
+      "topics": [
+        "K14",
+        "K18"
+      ],
+      "terms": [
+        "вхід/вихід",
+        "відповідальність функції"
+      ]
+    },
+    {
+      "id": "G03-06",
+      "title": "Доведи корисність і безпечність версії",
+      "prerequisites": [
+        "G03-05"
+      ],
+      "topics": [
+        "K13",
+        "K16"
+      ],
+      "terms": [
+        "повторюваний результат",
+        "межі інструмента"
+      ]
+    },
+    {
+      "id": "G04-01",
+      "title": "Розділи обчислення та запуск",
+      "prerequisites": [
+        "G03-06"
+      ],
+      "topics": [
+        "K14",
+        "K19"
+      ],
+      "terms": [
+        "модуль",
+        "import",
+        "точка входу",
+        "рефакторинг"
+      ]
+    },
+    {
+      "id": "G04-02",
+      "title": "Зафіксуй середовище",
+      "prerequisites": [
+        "G04-01"
+      ],
+      "topics": [
+        "K20"
+      ],
+      "terms": [
+        "venv",
+        "залежність",
+        "pip"
+      ]
+    },
+    {
+      "id": "G04-03",
+      "title": "Додай аргументи й довідку",
+      "prerequisites": [
+        "G04-02"
+      ],
+      "topics": [
+        "K21"
+      ],
+      "terms": [
+        "CLI",
+        "аргумент запуску",
+        "код завершення"
+      ]
+    },
+    {
+      "id": "G04-04",
+      "title": "Додай перевірки й діагностику",
+      "prerequisites": [
+        "G04-03"
+      ],
+      "topics": [
+        "K13",
+        "K15"
+      ],
+      "terms": [
+        "pytest",
+        "тимчасова папка",
+        "logging",
+        "stderr"
+      ]
+    },
+    {
+      "id": "G04-05",
+      "title": "Зроби зрозумілу зміну через Git",
+      "prerequisites": [
+        "G04-04"
+      ],
+      "topics": [
+        "K31",
+        "K32"
+      ],
+      "terms": [
+        "diff",
+        "staging",
+        "коміт",
+        "гілка"
+      ]
+    },
+    {
+      "id": "G04-06",
+      "title": "Передай інструмент за інструкцією",
+      "prerequisites": [
+        "G04-05"
+      ],
+      "topics": [
+        "K33",
+        "K22"
+      ],
+      "terms": [
+        "відтворюваність",
+        "документація запуску"
+      ]
+    },
+    {
+      "id": "G05-01",
+      "title": "Прочитай запит і відповідь",
+      "prerequisites": [
+        "G04-06"
+      ],
+      "topics": [
+        "K23"
+      ],
+      "terms": [
+        "HTTP",
+        "метод",
+        "статус",
+        "заголовок",
+        "timeout"
+      ]
+    },
+    {
+      "id": "G05-02",
+      "title": "Розбери навчальні відповіді",
+      "prerequisites": [
+        "G05-01"
+      ],
+      "topics": [
+        "K24",
+        "K10"
+      ],
+      "terms": [
+        "API",
+        "схема відповіді",
+        "fixture"
+      ]
+    },
+    {
+      "id": "G05-03",
+      "title": "Відокрем мережеве отримання",
+      "prerequisites": [
+        "G05-02"
+      ],
+      "topics": [
+        "K24",
+        "K14"
+      ],
+      "terms": [
+        "транспорт",
+        "підміна залежності",
+        "ліміт відповіді"
+      ]
+    },
+    {
+      "id": "G05-04",
+      "title": "Додай сторінки й обмежені повтори",
+      "prerequisites": [
+        "G05-03"
+      ],
+      "topics": [
+        "K24",
+        "K13"
+      ],
+      "terms": [
+        "пагінація",
+        "курсор",
+        "retry",
+        "ідемпотентність"
+      ]
+    },
+    {
+      "id": "G05-05",
+      "title": "Визнач межі доступу та секретів",
+      "prerequisites": [
+        "G05-04"
+      ],
+      "topics": [
+        "K16",
+        "K15"
+      ],
+      "terms": [
+        "автентифікація",
+        "авторизація",
+        "секрет"
+      ]
+    },
+    {
+      "id": "G05-06",
+      "title": "Збери надійний імпортер",
+      "prerequisites": [
+        "G05-05"
+      ],
+      "topics": [
+        "K24",
+        "K33"
+      ],
+      "terms": [
+        "клієнт API",
+        "інтеграційна перевірка"
+      ]
+    },
+    {
+      "id": "G06-01",
+      "title": "Створи першу таблицю",
+      "prerequisites": [
+        "G04-06"
+      ],
+      "topics": [
+        "K25"
+      ],
+      "terms": [
+        "SQL",
+        "таблиця",
+        "рядок",
+        "primary key",
+        "параметризований запит"
+      ]
+    },
+    {
+      "id": "G06-02",
+      "title": "Узгодь модель запису й обмеження",
+      "prerequisites": [
+        "G06-01"
+      ],
+      "topics": [
+        "K10",
+        "K25",
+        "K35"
+      ],
+      "terms": [
+        "обмеження",
+        "схема таблиці"
+      ]
+    },
+    {
+      "id": "G06-03",
+      "title": "Об’єднай зміни транзакцією",
+      "prerequisites": [
+        "G06-02"
+      ],
+      "topics": [
+        "K26",
+        "K12"
+      ],
+      "terms": [
+        "транзакція",
+        "commit",
+        "rollback"
+      ]
+    },
+    {
+      "id": "G06-04",
+      "title": "Збережи стан і переживи повторний запуск",
+      "prerequisites": [
+        "G06-03"
+      ],
+      "topics": [
+        "K26"
+      ],
+      "terms": [
+        "ідемпотентність",
+        "міграція",
+        "конфлікт даних"
+      ]
+    },
+    {
+      "id": "G06-05",
+      "title": "Прочитай дані кількома способами",
+      "prerequisites": [
+        "G06-04"
+      ],
+      "topics": [
+        "K25",
+        "K27"
+      ],
+      "terms": [
+        "JOIN",
+        "foreign key",
+        "індекс"
+      ]
+    },
+    {
+      "id": "G06-06",
+      "title": "Заверши сховище з доказами",
+      "prerequisites": [
+        "G06-05"
+      ],
+      "topics": [
+        "K13",
+        "K33"
+      ],
+      "terms": [
+        "цілісність даних",
+        "сховище"
+      ]
+    },
+    {
+      "id": "G07-01",
+      "title": "Виміряй проблему",
+      "prerequisites": [
+        "G04-06"
+      ],
+      "topics": [
+        "K27"
+      ],
+      "terms": [
+        "складність",
+        "O(n)",
+        "профілювання"
+      ]
+    },
+    {
+      "id": "G07-02",
+      "title": "Скороти зайве накопичення даних",
+      "prerequisites": [
+        "G07-01"
+      ],
+      "topics": [
+        "K28"
+      ],
+      "terms": [
+        "ітератор",
+        "генератор",
+        "yield",
+        "ліниве виконання"
+      ]
+    },
+    {
+      "id": "G07-03",
+      "title": "Відокрем очікування від звичайного виконання",
+      "prerequisites": [
+        "G07-02"
+      ],
+      "topics": [
+        "K29"
+      ],
+      "terms": [
+        "coroutine",
+        "async/await",
+        "TaskGroup"
+      ]
+    },
+    {
+      "id": "G07-04",
+      "title": "Обмеж активні операції й спільний стан",
+      "prerequisites": [
+        "G07-03"
+      ],
+      "topics": [
+        "K30",
+        "K06"
+      ],
+      "terms": [
+        "конкурентність",
+        "семафор",
+        "спільний стан"
+      ]
+    },
+    {
+      "id": "G07-05",
+      "title": "Перевір помилки та скасування",
+      "prerequisites": [
+        "G07-04"
+      ],
+      "topics": [
+        "K29",
+        "K12",
+        "K13"
+      ],
+      "terms": [
+        "скасування",
+        "очищення ресурсів",
+        "частковий результат"
+      ]
+    },
+    {
+      "id": "G07-06",
+      "title": "Доведи користь ускладнення",
+      "prerequisites": [
+        "G07-05"
+      ],
+      "topics": [
+        "K27",
+        "K33"
+      ],
+      "terms": [
+        "компроміс",
+        "вимірюваний результат"
+      ]
+    },
+    {
+      "id": "G08-01",
+      "title": "Зафіксуй завершуваний обсяг",
+      "prerequisites": [
+        "G04-06"
+      ],
+      "topics": [
+        "K10",
+        "K32"
+      ],
+      "terms": [
+        "обсяг версії",
+        "критерій приймання"
+      ]
+    },
+    {
+      "id": "G08-02",
+      "title": "Реалізуй вертикальний сценарій",
+      "prerequisites": [
+        "G08-01"
+      ],
+      "topics": [
+        "K14",
+        "K32"
+      ],
+      "terms": [
+        "наскрізний сценарій",
+        "інтеграція"
+      ]
+    },
+    {
+      "id": "G08-03",
+      "title": "Відтвори запуск",
+      "prerequisites": [
+        "G08-02"
+      ],
+      "topics": [
+        "K20",
+        "K33"
+      ],
+      "terms": [
+        "відтворюваний build/run",
+        "конфігурація"
+      ]
+    },
+    {
+      "id": "G08-04",
+      "title": "Пройди сценарії збоїв",
+      "prerequisites": [
+        "G08-03"
+      ],
+      "topics": [
+        "K12",
+        "K16",
+        "K15"
+      ],
+      "terms": [
+        "відмовостійкість",
+        "відоме обмеження"
+      ]
+    },
+    {
+      "id": "G08-05",
+      "title": "Проведи рев’ю версії",
+      "prerequisites": [
+        "G08-04"
+      ],
+      "topics": [
+        "K31",
+        "K32",
+        "K13"
+      ],
+      "terms": [
+        "code review",
+        "регресія"
+      ]
+    },
+    {
+      "id": "G08-06",
+      "title": "Випусти завершену навчальну версію",
+      "prerequisites": [
+        "G08-05"
+      ],
+      "topics": [
+        "K33"
+      ],
+      "terms": [
+        "реліз навчальної версії"
+      ]
+    },
+    {
+      "id": "G09-01",
+      "title": "Знайди точку входу й потрібний шлях даних",
+      "prerequisites": [
+        "G04-06"
+      ],
+      "topics": [
+        "K34",
+        "K19"
+      ],
+      "terms": [
+        "точка входу",
+        "call site",
+        "навігація по коду"
+      ]
+    },
+    {
+      "id": "G09-02",
+      "title": "Відтвори проблему",
+      "prerequisites": [
+        "G09-01"
+      ],
+      "topics": [
+        "K11",
+        "K10"
+      ],
+      "terms": [
+        "мінімальне відтворення",
+        "baseline"
+      ]
+    },
+    {
+      "id": "G09-03",
+      "title": "Напиши перевірку потрібної поведінки",
+      "prerequisites": [
+        "G09-02"
+      ],
+      "topics": [
+        "K13"
+      ],
+      "terms": [
+        "регресійний тест"
+      ]
+    },
+    {
+      "id": "G09-04",
+      "title": "Внеси мінімальне виправлення",
+      "prerequisites": [
+        "G09-03"
+      ],
+      "topics": [
+        "K34",
+        "K31"
+      ],
+      "terms": [
+        "patch",
+        "мінімальний diff"
+      ]
+    },
+    {
+      "id": "G09-05",
+      "title": "Поясни й захисти рішення",
+      "prerequisites": [
+        "G09-04"
+      ],
+      "topics": [
+        "K32",
+        "K10"
+      ],
+      "terms": [
+        "pull request",
+        "рев’юер",
+        "межі зміни"
+      ]
+    },
+    {
+      "id": "G09-06",
+      "title": "Повтори на іншій невеликій задачі",
+      "prerequisites": [
+        "G09-05"
+      ],
+      "topics": [
+        "K34",
+        "K33"
+      ],
+      "terms": [
+        "інженерна задача",
+        "доказ зміни"
+      ]
+    }
+  ],
+  "topics": [
+    {
+      "id": "K01",
+      "branch": "basics",
+      "slug": "RUN",
+      "title": "Запуск і порядок виконання",
+      "first": "G01-01",
+      "path": "02_knowledge/basics/K01_RUN.md"
+    },
+    {
+      "id": "K02",
+      "branch": "basics",
+      "slug": "VALUES",
+      "title": "Значення, змінні й типи",
+      "first": "G01-02",
+      "path": "02_knowledge/basics/K02_VALUES.md"
+    },
+    {
+      "id": "K03",
+      "branch": "basics",
+      "slug": "CONDITIONS",
+      "title": "Умови та логічні вирази",
+      "first": "G01-03",
+      "path": "02_knowledge/basics/K03_CONDITIONS.md"
+    },
+    {
+      "id": "K04",
+      "branch": "basics",
+      "slug": "LOOPS",
+      "title": "Повторення дій: цикли",
+      "first": "G01-04",
+      "path": "02_knowledge/basics/K04_LOOPS.md"
+    },
+    {
+      "id": "K05",
+      "branch": "basics",
+      "slug": "FUNCTIONS",
+      "title": "Функції: одне правило для кількох викликів",
+      "first": "G01-05",
+      "path": "02_knowledge/basics/K05_FUNCTIONS.md"
+    },
+    {
+      "id": "K06",
+      "branch": "basics",
+      "slug": "SCOPE_MUTABILITY",
+      "title": "Область видимості та зміна спільних даних",
+      "first": "G02-03",
+      "path": "02_knowledge/basics/K06_SCOPE_MUTABILITY.md"
+    },
+    {
+      "id": "K07",
+      "branch": "data",
+      "slug": "COLLECTIONS",
+      "title": "Список, словник, множина й кортеж",
+      "first": "G02-01",
+      "path": "02_knowledge/data/K07_COLLECTIONS.md"
+    },
+    {
+      "id": "K08",
+      "branch": "data",
+      "slug": "TEXT",
+      "title": "Текст, перетворення та форматування",
+      "first": "G02-02",
+      "path": "02_knowledge/data/K08_TEXT.md"
+    },
+    {
+      "id": "K09",
+      "branch": "data",
+      "slug": "TRANSFORMATIONS",
+      "title": "Відбір, групування, сортування та дублікати",
+      "first": "G02-04",
+      "path": "02_knowledge/data/K09_TRANSFORMATIONS.md"
+    },
+    {
+      "id": "K10",
+      "branch": "data",
+      "slug": "MODELLING_TYPES",
+      "title": "Модель даних, контракт і підказки типів",
+      "first": "G02-05",
+      "path": "02_knowledge/data/K10_MODELLING_TYPES.md"
+    },
+    {
+      "id": "K11",
+      "branch": "quality",
+      "slug": "DEBUGGING",
+      "title": "Пошук причини помилки",
+      "first": "G01-06",
+      "path": "02_knowledge/quality/K11_DEBUGGING.md"
+    },
+    {
+      "id": "K12",
+      "branch": "quality",
+      "slug": "EXCEPTIONS",
+      "title": "Помилки, які програма має передбачити",
+      "first": "G03-03",
+      "path": "02_knowledge/quality/K12_EXCEPTIONS.md"
+    },
+    {
+      "id": "K13",
+      "branch": "quality",
+      "slug": "TESTS",
+      "title": "Перевірки та автоматизовані тести",
+      "first": "G02-06",
+      "path": "02_knowledge/quality/K13_TESTS.md"
+    },
+    {
+      "id": "K14",
+      "branch": "quality",
+      "slug": "DESIGN",
+      "title": "Поділ відповідальностей і межі програми",
+      "first": "G04-01",
+      "path": "02_knowledge/quality/K14_DESIGN.md"
+    },
+    {
+      "id": "K15",
+      "branch": "quality",
+      "slug": "LOGGING",
+      "title": "Журнал подій і діагностика",
+      "first": "G04-04",
+      "path": "02_knowledge/quality/K15_LOGGING.md"
+    },
+    {
+      "id": "K16",
+      "branch": "quality",
+      "slug": "SECURITY",
+      "title": "Безпечні межі роботи скрипта",
+      "first": "G03-04",
+      "path": "02_knowledge/quality/K16_SECURITY.md"
+    },
+    {
+      "id": "K17",
+      "branch": "scripts",
+      "slug": "PATHS_FILES",
+      "title": "Шляхи, читання та запис файлів",
+      "first": "G03-01",
+      "path": "02_knowledge/scripts/K17_PATHS_FILES.md"
+    },
+    {
+      "id": "K18",
+      "branch": "scripts",
+      "slug": "JSON_CSV",
+      "title": "JSON і CSV: дані між програмами",
+      "first": "G03-02",
+      "path": "02_knowledge/scripts/K18_JSON_CSV.md"
+    },
+    {
+      "id": "K19",
+      "branch": "scripts",
+      "slug": "MODULES",
+      "title": "Модулі, import і точка запуску",
+      "first": "G04-01",
+      "path": "02_knowledge/scripts/K19_MODULES.md"
+    },
+    {
+      "id": "K20",
+      "branch": "scripts",
+      "slug": "ENVIRONMENTS",
+      "title": "Інтерпретатор, середовище та залежності",
+      "first": "G04-02",
+      "path": "02_knowledge/scripts/K20_ENVIRONMENTS.md"
+    },
+    {
+      "id": "K21",
+      "branch": "scripts",
+      "slug": "CLI_CONFIG",
+      "title": "Аргументи запуску та налаштування",
+      "first": "G04-03",
+      "path": "02_knowledge/scripts/K21_CLI_CONFIG.md"
+    },
+    {
+      "id": "K22",
+      "branch": "scripts",
+      "slug": "SYSTEM_AUTOMATION",
+      "title": "Запуск інших програм і автоматизація",
+      "first": "G04-06",
+      "path": "02_knowledge/scripts/K22_SYSTEM_AUTOMATION.md"
+    },
+    {
+      "id": "K23",
+      "branch": "integration",
+      "slug": "HTTP",
+      "title": "HTTP: запит, відповідь і статус",
+      "first": "G05-01",
+      "path": "02_knowledge/integration/K23_HTTP.md"
+    },
+    {
+      "id": "K24",
+      "branch": "integration",
+      "slug": "API_CLIENT",
+      "title": "Надійний клієнт API",
+      "first": "G05-02",
+      "path": "02_knowledge/integration/K24_API_CLIENT.md"
+    },
+    {
+      "id": "K25",
+      "branch": "integration",
+      "slug": "SQL",
+      "title": "Таблиці, зв’язки та SQL",
+      "first": "G06-01",
+      "path": "02_knowledge/integration/K25_SQL.md"
+    },
+    {
+      "id": "K26",
+      "branch": "integration",
+      "slug": "TRANSACTIONS",
+      "title": "Транзакції, повторний запуск і цілісність",
+      "first": "G06-03",
+      "path": "02_knowledge/integration/K26_TRANSACTIONS.md"
+    },
+    {
+      "id": "K27",
+      "branch": "scaling",
+      "slug": "COMPLEXITY",
+      "title": "Вимірювання та складність алгоритмів",
+      "first": "G07-01",
+      "path": "02_knowledge/scaling/K27_COMPLEXITY.md"
+    },
+    {
+      "id": "K28",
+      "branch": "scaling",
+      "slug": "ITERATORS",
+      "title": "Обробка даних частинами та генератори",
+      "first": "G07-02",
+      "path": "02_knowledge/scaling/K28_ITERATORS.md"
+    },
+    {
+      "id": "K29",
+      "branch": "scaling",
+      "slug": "ASYNC",
+      "title": "Асинхронність, очікування та задачі",
+      "first": "G07-03",
+      "path": "02_knowledge/scaling/K29_ASYNC.md"
+    },
+    {
+      "id": "K30",
+      "branch": "scaling",
+      "slug": "CONCURRENCY",
+      "title": "Конкурентність, обмеження та спільний стан",
+      "first": "G07-04",
+      "path": "02_knowledge/scaling/K30_CONCURRENCY.md"
+    },
+    {
+      "id": "K31",
+      "branch": "collaboration",
+      "slug": "GIT",
+      "title": "Git: зміни, коміти й гілки",
+      "first": "G04-05",
+      "path": "02_knowledge/collaboration/K31_GIT.md"
+    },
+    {
+      "id": "K32",
+      "branch": "collaboration",
+      "slug": "AI_REVIEW",
+      "title": "Задача для AI та перевірка його коду",
+      "first": "G02-05",
+      "path": "02_knowledge/collaboration/K32_AI_REVIEW.md"
+    },
+    {
+      "id": "K33",
+      "branch": "collaboration",
+      "slug": "RELEASE",
+      "title": "Відтворюваний запуск і передача результату",
+      "first": "G08-03",
+      "path": "02_knowledge/collaboration/K33_RELEASE.md"
+    },
+    {
+      "id": "K34",
+      "branch": "collaboration",
+      "slug": "READING_CODE",
+      "title": "Орієнтування в чужому коді",
+      "first": "G09-01",
+      "path": "02_knowledge/collaboration/K34_READING_CODE.md"
+    },
+    {
+      "id": "K35",
+      "branch": "data",
+      "slug": "CLASSES",
+      "title": "Класи та dataclass без зайвої складності",
+      "first": "G06-02",
+      "path": "02_knowledge/data/K35_CLASSES.md"
+    }
+  ],
+  "conditional_dependencies": [
+    {
+      "step": "G07-03",
+      "when": "обрано справжній мережевий сценарій замість локальної симуляції",
+      "requires": [
+        "G05-06"
+      ]
+    },
+    {
+      "step": "G08-02",
+      "when": "проєкт використовує зовнішній API",
+      "requires": [
+        "G05-06"
+      ]
+    },
+    {
+      "step": "G08-02",
+      "when": "проєкт зберігає стан у базі",
+      "requires": [
+        "G06-06"
+      ]
+    },
+    {
+      "step": "G08-02",
+      "when": "проєкт використовує конкурентне виконання",
+      "requires": [
+        "G07-06"
+      ]
+    },
+    {
+      "step": "G09-01",
+      "when": "чужий код потребує розуміння API",
+      "requires": [
+        "G05-06"
+      ]
+    },
+    {
+      "step": "G09-01",
+      "when": "чужий код потребує розуміння бази даних",
+      "requires": [
+        "G06-06"
+      ]
+    }
+  ],
+  "learner_state": "unverified; no completed steps inferred from generated examples"
+}

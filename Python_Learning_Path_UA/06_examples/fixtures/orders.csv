@@ -1,0 +1,6 @@
+id,amount_uah,active,category
+A1,800,true,books
+A2,1000,true,books
+A3,1200,false,tools
+A4,1500,true,tools
+A5,0,true,books
