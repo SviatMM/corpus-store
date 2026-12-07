@@ -13,9 +13,12 @@ from schemas.catalog_studio import (
     StudioCollectionCreate,
     StudioCollectionUpdate,
     StudioImageCreate,
+    StudioLookbookCreate,
+    StudioLookbookUpdate,
     StudioProductCreate,
     StudioProductUpdate,
     StudioVariantCreate,
+    StudioVariantUpdate,
 )
 
 MIN_MEDIA_BYTES = 100
@@ -196,4 +199,40 @@ def upload_media(req: MediaUploadRequest) -> dict:
     return {
         "url": f"/static/assets/images/uploads/{name}",
         "size_bytes": len(raw),
+    }
+
+
+def update_product_variant(variant_id: int, req: StudioVariantUpdate) -> dict:
+    """Оновити ціну, розмір, колір або вагу існуючого SKU-варіанта."""
+    # 1. Оновлюємо рядок product_variants у PostgreSQL
+    variant = studio_repo.update_product_variant(variant_id, req)
+
+    # 2. Повертаємо оновлений SKU та повідомлення для Студії
+    return {
+        "variant": variant,
+        "message": f"SKU «{variant['sku']}» оновлено.",
+    }
+
+
+def create_lookbook(req: StudioLookbookCreate) -> dict:
+    """Створити новий образ Lookbook із прив'язкою до колекції та моделей."""
+    # 1. Зберігаємо образ і M:N зв'язки lookbook_products у транзакції
+    lookbook = studio_repo.create_lookbook(req)
+
+    # 2. Повертаємо картку створеного образу
+    return {
+        "lookbook": lookbook,
+        "message": f"Образ Lookbook «{lookbook['title']}» створено.",
+    }
+
+
+def update_lookbook(lookbook_id: int, req: StudioLookbookUpdate) -> dict:
+    """Оновити параметри образу Lookbook та його M:N список моделей."""
+    # 1. Оновлюємо запис у lookbooks і синхронізуємо lookbook_products
+    lookbook = studio_repo.update_lookbook(lookbook_id, req)
+
+    # 2. Повертаємо оновлену картку образу
+    return {
+        "lookbook": lookbook,
+        "message": f"Образ Lookbook «{lookbook['title']}» оновлено.",
     }

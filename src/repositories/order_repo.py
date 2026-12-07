@@ -469,27 +469,60 @@ def checkout_order(
                         f"«{item['name']}» ({item['size']})"
                     )
 
-            # 4. Рахуємо підсумок, знижку промокоду та вартість доставки через Strategy
+            # 4. Рахуємо підсумок, блокуємо промокод FOR UPDATE й перевіряємо ліміти
             subtotal = calculate_subtotal(items_to_buy)
             promo_row = None
+            user_promo_uses = 0
             if promo_code and promo_code.strip():
                 cur.execute(
                     """
                     SELECT id, code, discount_type, discount_value,
-                           min_order_total, valid_until
+                           min_order_total, valid_until,
+                           is_active, max_uses, used_count, per_user_limit
                     FROM promo_codes
-                    WHERE UPPER(code) = %s
+                    WHERE UPPER(code) = UPPER(%s)
+                    FOR UPDATE
                     """,
-                    (promo_code.strip().upper(),),
+                    (promo_code.strip(),),
                 )
                 promo_row = cur.fetchone()
                 if promo_row is None:
                     raise StoreError(f"Промокод «{promo_code.strip()}» не знайдено")
 
+                cur.execute(
+                    """
+                    SELECT COUNT(*) AS cnt
+                    FROM orders
+                    WHERE user_id = %s
+                      AND promo_code_id = %s
+                      AND status NOT IN ('cancelled', 'expired')
+                    """,
+                    (user_id, promo_row["id"]),
+                )
+                user_promo_uses = int(cur.fetchone()["cnt"])
+
             try:
-                discount = calculate_discount(subtotal, promo_row)
+                discount = calculate_discount(
+                    subtotal,
+                    promo_row,
+                    user_used_count=user_promo_uses,
+                )
             except ValueError as err:
                 raise StoreError(str(err)) from err
+
+            if promo_row is not None:
+                cur.execute(
+                    """
+                    UPDATE promo_codes
+                    SET used_count = used_count + 1
+                    WHERE id = %s
+                      AND (max_uses IS NULL OR used_count < max_uses)
+                    RETURNING used_count
+                    """,
+                    (promo_row["id"],),
+                )
+                if cur.fetchone() is None:
+                    raise ConflictError("Ліміт використань промокоду вичерпано.")
 
             delivery_cost = strategy.calculate_cost(subtotal - discount)
             total = (subtotal - discount + delivery_cost).quantize(Decimal("0.01"))
@@ -1749,3 +1782,112 @@ def load_user_orders(user_id: int, limit: int = 15) -> list[dict]:
         # 3. Пакетно приєднуємо позиції, доставку, платежі та чеки ПРРО
         _attach_order_relations(cur, orders_by_id)
         return orders
+
+
+def repeat_order_to_cart(user_id: int, order_id: int) -> dict:
+    """Повторити власне замовлення: додати доступні позиції в cart_items (IDOR-safe)."""
+    # 1. Звільняємо прострочені резерви перед перевіркою доступності залишків
+    release_expired_reservations()
+
+    with get_connection() as conn, conn.transaction(), conn.cursor() as cur:
+        # 2. Перевіряємо існування замовлення і що воно належить поточному покупцю
+        cur.execute(
+            """
+            SELECT id
+            FROM orders
+            WHERE id = %s AND user_id = %s
+            """,
+            (order_id, user_id),
+        )
+        if cur.fetchone() is None:
+            raise NotFoundError(
+                "Замовлення не знайдено або воно належить іншому покупцю"
+            )
+
+        # 3. Завантажуємо позиції замовлення з актуальним статусом і вільним залишком
+        cur.execute(
+            """
+            SELECT oi.variant_id,
+                   oi.sku_snapshot,
+                   oi.product_name,
+                   oi.size_and_color,
+                   oi.quantity,
+                   pv.id AS live_variant_id,
+                   p.is_active AS product_is_active,
+                   p.status AS product_status,
+                   COALESCE(stock.free_qty, 0) AS free_qty
+            FROM order_items oi
+            LEFT JOIN product_variants pv ON pv.id = oi.variant_id
+            LEFT JOIN products p ON p.id = pv.product_id
+            LEFT JOIN (
+                SELECT inv.variant_id,
+                       SUM(GREATEST(0, inv.stock_qty - inv.reserved_qty)) AS free_qty
+                FROM inventory inv
+                JOIN locations l ON l.id = inv.location_id AND l.is_active = TRUE
+                GROUP BY inv.variant_id
+            ) stock ON stock.variant_id = pv.id
+            WHERE oi.order_id = %s
+            ORDER BY oi.id
+            """,
+            (order_id,),
+        )
+        items = cur.fetchall()
+
+        # 4. Додаємо доступні SKU до cart_items і збираємо причини пропуску недоступних
+        added_count = 0
+        skipped: list[dict] = []
+        for item in items:
+            if item["live_variant_id"] is None:
+                skipped.append(
+                    {
+                        "variant_id": item["variant_id"],
+                        "sku": item["sku_snapshot"],
+                        "product_name": item["product_name"],
+                        "reason": "SKU-варіант більше недоступний у каталозі",
+                    }
+                )
+                continue
+
+            if not item["product_is_active"] or item["product_status"] != "published":
+                skipped.append(
+                    {
+                        "variant_id": item["variant_id"],
+                        "sku": item["sku_snapshot"],
+                        "product_name": item["product_name"],
+                        "reason": "Товар наразі не опублікований або деактивований",
+                    }
+                )
+                continue
+
+            free_qty = int(item["free_qty"])
+            if free_qty <= 0:
+                skipped.append(
+                    {
+                        "variant_id": item["variant_id"],
+                        "sku": item["sku_snapshot"],
+                        "product_name": item["product_name"],
+                        "reason": "Немає вільного залишку на складі та у просторах",
+                    }
+                )
+                continue
+
+            qty_to_add = min(int(item["quantity"]), free_qty, 50)
+            cur.execute(
+                """
+                INSERT INTO cart_items (user_id, variant_id, quantity, updated_at)
+                VALUES (%s, %s, %s, now())
+                ON CONFLICT (user_id, variant_id)
+                DO UPDATE SET
+                    quantity = LEAST(50, cart_items.quantity + EXCLUDED.quantity),
+                    updated_at = now()
+                """,
+                (user_id, item["variant_id"], qty_to_add),
+            )
+            added_count += 1
+
+        # 5. Повертаємо підсумок доданих і пропущених позицій замовлення
+        return {
+            "added_count": added_count,
+            "skipped": skipped,
+            "order_id": order_id,
+        }

@@ -7,7 +7,7 @@ from db.connection import money_float
 from logic.cart import calculate_subtotal, validate_cart_quantity
 from logic.fulfillment import get_fulfillment_strategy
 from logic.promo import calculate_discount
-from repositories import cart_repo, catalog_repo, order_repo
+from repositories import cart_repo, catalog_repo, order_repo, promo_repo
 
 MAX_ITEM_QUANTITY = 50
 
@@ -31,17 +31,22 @@ def get_cart_snapshot(
     )
     subtotal = calculate_subtotal(items)
 
-    # 3. Перевіряємо промокод (за наявності) й рахуємо знижку в Decimal
+    # 3. Перевіряємо промокод (за наявності) із лімітами й рахуємо знижку в Decimal
     promo_row = None
     promo_error = None
     discount = Decimal("0.00")
     if promo_code and promo_code.strip():
-        promo_row = cart_repo.find_promo_code(promo_code)
+        promo_row = promo_repo.get_promo_by_code(promo_code)
         if promo_row is None:
             promo_error = f"Промокод «{promo_code.strip()}» не знайдено"
         else:
+            user_used_count = promo_repo.count_user_promo_uses(user_id, promo_row["id"])
             try:
-                discount = calculate_discount(subtotal, promo_row)
+                discount = calculate_discount(
+                    subtotal,
+                    promo_row,
+                    user_used_count=user_used_count,
+                )
             except ValueError as err:
                 promo_error = str(err)
 
