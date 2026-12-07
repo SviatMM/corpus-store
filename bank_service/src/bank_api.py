@@ -83,7 +83,7 @@ async def lifespan(_app: FastAPI):
 
 app = FastAPI(
     title="CORPUS BANK · Independent Virtual PSP & Ledger Service",
-    version="0.5.0",
+    version="0.6.0",
     lifespan=lifespan,
 )
 

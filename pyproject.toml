@@ -1,6 +1,6 @@
 [project]
 name = "corpus-terrae-backend"
-version = "0.5.0"
+version = "0.6.0"
 description = "CORPUS TERRAE — Omnichannel Modular Monolith & CORPUS BANK Fintech Microservice"
 requires-python = ">=3.12,<3.13"
 dependencies = [
@@ -19,7 +19,7 @@ dev = [
 src = ["src", "bank_service/src"]
 target-version = "py312"
 line-length = 88
-extend-exclude = ["Python_Learning_Path_UA"]
+extend-exclude = ["Python_Learning_Path_UA", "research_factory"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM"]

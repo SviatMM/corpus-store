@@ -10,19 +10,38 @@
 
 ---
 
-## [Unreleased] — Цільова версія `v0.6.0` (Спринт C: Продуктовий прорив)
+## [Unreleased] — Цільова версія `v0.7.0` (Спринт B: CI/CD, Static Typing & Hardening)
 
-### Заплановано у `v0.6.0`
-- **Фасетний каталог і пагінація:** фільтрація `GET /api/v1/products` за `size`, `color`, `min_price`, `max_price`, `in_stock`, `location_id`, `sort`, `page`, `limit` + живі категорії з `GET /api/v1/categories` + мульти-фото галерея й індикатори 0-залишку в картці товару.
-- **Рушій промокодів (Promo Engine):** `max_uses`, `used_count`, `per_user_limit`, `is_active` у `promo_codes`, атомарне списання лімітів, адмін CRUD `/api/v1/admin/promos`, публічний `POST /api/v1/promos/validate` (без хардкоду в JS).
-- **Кабінет клієнта і Звірка з банком (`Reconciliation`):** таймер 15-хв резерву, шкала етапів замовлення, кнопка «Повторити замовлення», адмін-екран звірки `store_db.payments ↔ bank_db.invoices` і ручний retry рефандів з `outbox_events`.
-- **Повний PIM + Вибране (`Wishlist`) + Аналітика продажів:** редагування товарів/колекцій/SKU у Студії, таблиця `wishlist_items`, адмін-аналітика (GMV, середній чек, канали, Low-Stock Alerts).
+### Заплановано у `v0.7.0`
+- **GitHub Actions CI (`.github/workflows/ci.yml`):** автозапуск `ruff` (`W,S,ASYNC,PT,DTZ,BLE`), `mypy` та `pytest` на ізольованій тестовій БД при кожному `push`/`PR`.
+- **Автентифікація `CORPUS BANK` UI + ізоляція Docker-мереж** (`store_net` / `bank_net` + least-privilege роль `bank_app`).
 
 ### Наступні віхи до `v1.0.0`
-- **`v0.7.0` (Спринт B — CI/CD & Quality):** GitHub Actions CI, `mypy`, розширені правила `ruff` (`S,ASYNC,PT,DTZ,BLE`), ізольована `store_test_db`.
 - **`v0.8.0` (Спринт D.1 — Async Core):** `SQLAlchemy 2.0 (async)` + `Alembic` міграції + `Argon2id` + `HttpOnly` refresh-cookie.
 - **`v0.9.0` (Спринт D.2 — Event-Driven):** `Redis` (Cache + Rate Limiting + Streams) + Outbox Relay Worker + мікросервіс `notification_service/` + Mailpit.
 - **`v1.0.0`:** Production-ready реліз.
+
+---
+
+## [0.6.0] — 2026-12-07 · Спринт C: Фасетний каталог, Promo Engine, Звірка з банком, Wishlist, Аналітика та повний PIM
+
+### Додано (Бекенд — 26 таблиць `store_db`, 58 маршрутів FastAPI)
+- **Фасетний каталог і пагінація (`GET /api/v1/products`, `GET /api/v1/products/{slug}`):** параметризована SQL-фільтрація за `size`, `color`, `min_price`, `max_price`, `in_stock`, `location_id`, `sort` (`default`/`price_asc`/`price_desc`/`newest`), `page`, `limit` + блок `facets` та масив `lookbooks` у деталях товару.
+- **Вибране (`wishlist_items`, 26-та таблиця БД):** IDOR-безпечне API `GET/POST/DELETE /api/v1/wishlist` (ідемпотентне збереження, відхилення неопублікованих чернеток `404`).
+- **Справжній рушій промокодів (`Promo Engine`):** неруйнівна міграція `promo_codes` (`is_active`, `max_uses`, `used_count`, `per_user_limit` + 4 `CHECK`), атомарний `SELECT ... FOR UPDATE` + `UPDATE used_count + 1` при чекауті та POS, публічний `POST /api/v1/cart/validate-promo` (Single Source of Truth без хардкоду в JS) та адмін CRUD `GET/POST/PATCH /api/v1/admin/promos`.
+- **Повтор замовлення (`POST /api/v1/orders/{id}/repeat`):** IDOR-перевірка власника + перенесення доступних опублікованих позицій у кошик із деталізацією пропущених SKU.
+- **Звірка з банком (`GET /api/v1/admin/reconciliation`, `POST /api/v1/admin/reconciliation/{event_id}/retry-refund`):** порівняння `store_db.payments ↔ bank_db.invoices`, відображення `ledger_checksum`, розбіжностей і ручний повтор завислих `payment.refund_retry_required` з `outbox_events`.
+- **Аналітика продажів і Low-Stock Alerts (`GET /api/v1/admin/analytics`):** SQL-агрегації KPI (`GMV`, `AOV`, `% повернень`), розбивка по каналах (`web`/`pos`/`phone`) і локаціях, Top-5 товарів та алерти залишків `<= 3 шт.` (з RBAC-скоупом для `manager`).
+- **Повна Студія PIM (`PATCH /api/v1/studio/variants/{id}`, `POST/PATCH /api/v1/studio/lookbooks`):** редагування ціни/розміру/кольору SKU, CRUD Lookbook-сцен (M:N) та доступність `draft`/`in_review` SKU для закупівель PO.
+
+### Додано (Вітрина `src/static/` — 0 `.innerHTML`)
+- Панель фасетних фільтрів, динамічні категорії з БД, пагінація каталогу, `AbortController` у живому пошуку, мульти-фото галерея в PDP, індикатори `0 шт.` на розмірах, сердечка «Вибране» (`♡`/`♥`).
+- Видалено хардкод `GUEST_PROMOS` у `cart.js` — усі промокоди валідуються через бекенд.
+- У кабінеті клієнта: вкладка «Вибране», 5-етапний stepper статусу замовлення, живий таймер 15-хв резерву, кнопка «Повторити замовлення» та клікабельний чек ПРРО + квитанція банку.
+- В адмінці й Студії: вкладки «Аналітика», «Промокоди», «Звірка з банком», закупівля на `draft` SKU, інлайн-редагування товарів/SKU та менеджер Lookbook.
+
+### Тести
+- Додано **87 нових тестів** (`tests/unit/test_v060_promo_and_schemas.py`, `tests/integration/test_v060_features.py`) — усього **147 автотестів (`147 passed`)**.
 
 ---
 
