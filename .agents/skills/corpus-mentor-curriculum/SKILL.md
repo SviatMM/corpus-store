@@ -14,8 +14,12 @@ description: >-
 - **Порядок завжди згори донизу:** спочатку високорівнева архітектура й шаблони, потім розбір реального коду CORPUS TERRAE, потім інфраструктура та масштабування.
 - **Без "крінжу" й іграшкових прикладів:** кожне поняття прив'язується до живих файлів CORPUS TERRAE (`src/`) і CORPUS BANK (`bank_service/`), 25 таблиць `store_db` + 6 таблиць `bank_db` та реальних бізнес-сценаріїв магазину.
 - **Книжкова опора:** для глибоких розборів активуй профільні скіли `.agents/skills/python-idioms-and-internals`, `python-concurrency-and-async`, `python-hypermodern-tooling` та `python-interview-drill` (зібрані з канону `Rishabh-creator601/Books`: *Fluent Python*, *Effective Python*, *Programming/Learning Python (Lutz)*, *Python Concurrency with asyncio*, *Hypermodern Python Tooling*, *Python Cookbook*).
-- **Формула пояснення:** 1) проста людська мова на прикладі CORPUS TERRAE → 2) точний англійський термін для співбесіди → 3) клікабельне посилання на реальний код → 4) 1–2 короткі перевірочні питання або точкова правка (3–10 рядків).
-- **Після кожної правильної відповіді учня:** фіксуй стислу відповідь у `INTERVIEW_BANK.md` та оновлюй `Python_Learning_Path_UA/05_progress/CURRENT.md`.
+- **Формула пояснення (UA + Tech English):**
+  1. Проста людська українська мова на живому прикладі **CORPUS TERRAE / CORPUS BANK**;
+  2. Точний англійський термін + **професійна англійська фраза (Tech English collocation)**, як це реально кажуть на техспівбесіді;
+  3. Клікабельне посилання на реальний код;
+  4. 1–2 короткі перевірочні питання (за бажанням учня — з мікро-практикою 2–3 речень англійською!).
+- **Після кожної правильної відповіді учня:** фіксуй у `INTERVIEW_BANK.md` **двомовну картку** (`UA` + `EN Spoken Pitch 30–45s` + `Tech Vocab`), поповнюй таблицю Tech English у розділі 5 та оновлюй `Python_Learning_Path_UA/05_progress/CURRENT.md`.
 
 ## 2. Актуальна карта прогресу (Top-Down Curriculum)
 
