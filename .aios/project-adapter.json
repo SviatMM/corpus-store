@@ -1,0 +1,136 @@
+{
+  "$schema": "https://ai-os.net/schemas/project-adapter-v4.schema.json",
+  "adapter_version": "4.0.0",
+  "project_identity": {
+    "name": "CORPUS TERRAE",
+    "slug": "corpus-terrae-backend",
+    "version": "0.6.0",
+    "type": "omnichannel_modular_monolith",
+    "engine": {
+      "frontend": "Vanilla JS + Modular Editorial UI (src/static/)",
+      "backend": "Python 3.12 + FastAPI + Pydantic v2 + Uvicorn",
+      "storage": "PostgreSQL 18 (store_db + bank_db via psycopg 3)"
+    },
+    "root_path_marker": [
+      "pyproject.toml",
+      "src/api.py",
+      "bank_service/src/bank_api.py"
+    ],
+    "description": "Omnichannel Modular Monolith & CORPUS BANK Fintech Microservice running with AI OS v0.5+ portable Python engineering suite."
+  },
+  "aios_bindings": {
+    "active_agents": [
+      "python-backend-specialist"
+    ],
+    "active_skills": [
+      "python-idioms-and-refactoring",
+      "fastapi-architecture-and-contracts",
+      "python-concurrency-and-postgres",
+      "api-security-owasp-blueteam",
+      "python-testing-and-tooling"
+    ],
+    "local_skills": [
+      ".agents/skills/corpus-backend-architecture",
+      ".agents/skills/corpus-database-omnichannel",
+      ".agents/skills/corpus-storefront-ui",
+      ".agents/skills/corpus-ops-and-verify",
+      ".agents/skills/corpus-mentor-curriculum"
+    ]
+  },
+  "context_isolation_boundaries": {
+    "mode": "STRICT_INERT_LITERAL_MODE",
+    "boundary_marker": "# @aios-boundary: INERT_PRODUCT_RUNTIME_CODE",
+    "zero_meta_confusion": true,
+    "docs_purity": {
+      "product_docs_root": "docs/",
+      "aios_meta_docs_quarantine": ".agents/",
+      "enforce_zero_leakage": true,
+      "description": "Заборона потрапляння мета-інструкцій та внутрішніх промптів AI OS у продуктовий код або продуктову документацію проєкту"
+    },
+    "inert_patterns": [
+      "src/**/*.py",
+      "src/static/**/*.{html,css,js}",
+      "bank_service/**/*.py",
+      "tests/**/*.py"
+    ],
+    "protected_learning_assets": [
+      "INTERVIEW_BANK.md",
+      "src/reports/summary.py",
+      "Python_Learning_Path_UA/"
+    ]
+  },
+  "semantic_path_bindings": {
+    "entrypoint": "src/api.py",
+    "core": "src/core/",
+    "schemas": "src/schemas/",
+    "routers": "src/routers/",
+    "services": "src/services/",
+    "logic": "src/logic/",
+    "repositories": "src/repositories/",
+    "db": "src/db/",
+    "frontend_static": "src/static/",
+    "fintech_microservice": "bank_service/src/",
+    "docs": "docs/",
+    "tests": {
+      "unit": "tests/unit/",
+      "integration": "tests/integration/",
+      "bank": "tests/bank/"
+    }
+  },
+  "verification_gates": {
+    "lint_check": {
+      "description": "Статичний лінтинг Python-коду через Ruff",
+      "command": "uv run ruff check .",
+      "working_directory": "."
+    },
+    "format_check": {
+      "description": "Перевірка форматування коду через Ruff",
+      "command": "uv run ruff format --check .",
+      "working_directory": "."
+    },
+    "type_check": {
+      "description": "Перевірка міжмодульних контрактів через mypy (коли налаштований у pyproject.toml)",
+      "command": "uv run mypy src",
+      "optional": true,
+      "working_directory": "."
+    },
+    "test_check": {
+      "description": "Запуск модульних та інтеграційних тестів pytest на ізольованій БД",
+      "command": "PYTHONPATH=src uv run pytest -v",
+      "working_directory": "."
+    },
+    "module_shadowing_guard": {
+      "description": "Заборона створення пакету src/api/ поруч із src/api.py",
+      "forbidden_paths": [
+        "src/api/"
+      ]
+    }
+  },
+  "backend_invariants": {
+    "python_version": "3.12",
+    "money_representation": "Decimal('0.01') only — zero float in money",
+    "timezone_policy": "UTC timezone-aware datetime only",
+    "frontend_xss_lock": {
+      "no_inner_html": true,
+      "no_eval": true
+    }
+  },
+  "database_invariants": {
+    "engine": "PostgreSQL 18 via psycopg 3",
+    "databases": [
+      "store_db",
+      "bank_db"
+    ],
+    "least_privilege_roles": [
+      "corpus_app",
+      "corpus_readonly"
+    ],
+    "zero_mocks_on_live_db": true,
+    "non_destructive_migrations": true,
+    "sql_safety": {
+      "prohibit_fstring_sql": true,
+      "require_parameterized_queries": true,
+      "forbid_for_update_on_left_join": true
+    }
+  }
+}
