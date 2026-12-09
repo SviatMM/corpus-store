@@ -10,11 +10,20 @@
 
 ---
 
-## [Unreleased] — Цільова версія `v0.7.0` (Спринт B: CI/CD, Static Typing & Hardening)
+## [0.7.0] — 2026-12-09 · Polyrepo виділення, 29-таблична `store_db` та інтеграційний міст `corpus-crm`
 
-### Заплановано у `v0.7.0`
-- **GitHub Actions CI (`.github/workflows/ci.yml`):** автозапуск `ruff` (`W,S,ASYNC,PT,DTZ,BLE`), `mypy` та `pytest` на ізольованій тестовій БД при кожному `push`/`PR`.
-- **Автентифікація `CORPUS BANK` UI + ізоляція Docker-мереж** (`store_net` / `bank_net` + least-privilege роль `bank_app`).
+### Додано
+- **Виділення в самостійний репозиторій `corpus-store`:** відокремлено від `corpus-bank`, `corpus-crm` і `corpus-infra` (Polyrepo під `corpus-terrae/`).
+- **29 таблиць і 36 індексів `store_db` (`src/db/schema.sql`, 100% іменовані `chk_*`):**
+  - Нові 3NF-таблиці: `roles` (`FK users.role -> roles(code)`), `order_status_history`, `audit_logs`.
+  - Нові колонки: `product_variants.is_active`, `orders.updated_at`, `outbox_events.{attempts,next_retry_at,last_error,published_at}`.
+  - 8 нових виробничих індексів (включно з partial `idx_outbox_pending_retry` і `idx_inventory_low_stock`), очищено всі 45 авто-іменованих `*_check`.
+- **Інтеграція з `corpus-crm` (`:8102`):** міст Back-in-Stock / Support Tickets / Notifications (`src/routers/crm_bridge.py`, `src/services/crm_bridge_service.py`, `src/services/crm_client.py`), фоновий воркер `src/services/outbox_relay.py` (`FOR UPDATE SKIP LOCKED`) та вхідний Timestamp-HMAC вебхук `POST /api/v1/webhooks/corpus-crm` (`customer.vip_upgraded`).
+- **Перенесення порту банку:** конфігурацію `BANK_API_URL`/`BANK_PUBLIC_URL` оновлено на `:8101` (порт `8001` звільнено).
+
+---
+
+## [Unreleased] — Наступні віхи (`v0.8.0` → `v1.0.0`)
 
 ### Наступні віхи до `v1.0.0`
 - **`v0.8.0` (Спринт D.1 — Async Core):** `SQLAlchemy 2.0 (async)` + `Alembic` міграції + `Argon2id` + `HttpOnly` refresh-cookie.

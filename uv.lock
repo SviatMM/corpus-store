@@ -52,8 +52,8 @@ wheels = [
 ]
 
 [[package]]
-name = "corpus-terrae-backend"
-version = "0.6.0"
+name = "corpus-store"
+version = "0.7.0"
 source = { virtual = "." }
 dependencies = [
     { name = "fastapi" },

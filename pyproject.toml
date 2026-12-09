@@ -1,7 +1,7 @@
 [project]
-name = "corpus-terrae-backend"
-version = "0.6.0"
-description = "CORPUS TERRAE — Omnichannel Modular Monolith & CORPUS BANK Fintech Microservice"
+name = "corpus-store"
+version = "0.7.0"
+description = "CORPUS TERRAE — Omnichannel Store Modular Monolith (FastAPI + PostgreSQL 18)"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "fastapi>=0.165.0",
@@ -16,10 +16,9 @@ dev = [
 ]
 
 [tool.ruff]
-src = ["src", "bank_service/src"]
+src = ["src"]
 target-version = "py312"
 line-length = 88
-extend-exclude = ["Python_Learning_Path_UA", "research_factory"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM"]
