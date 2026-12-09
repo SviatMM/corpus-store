@@ -1,4 +1,4 @@
-"""Ініціалізація 21 таблиці PostgreSQL, сідінг CORPUS TERRAE і синхронізація фото."""
+"""Ініціалізація 29 таблиць PostgreSQL, сідінг CORPUS TERRAE і синхронізація фото."""
 
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
@@ -666,12 +666,13 @@ def _run_safe_migrations(cur, warehouse_id: int) -> None:
         """
     )
 
-    # 4. Розширюємо CHECK-обмеження провайдерів оплати для POS-терміналів
+    # 4. Оновлюємо іменовані CHECK провайдерів, ролей і PIM-статусів без дублів
     cur.execute(
         """
         ALTER TABLE payments
         DROP CONSTRAINT IF EXISTS payments_provider_check,
-        ADD CONSTRAINT payments_provider_check CHECK (
+        DROP CONSTRAINT IF EXISTS chk_payments_provider,
+        ADD CONSTRAINT chk_payments_provider CHECK (
             provider IN (
                 'monobank_sandbox',
                 'liqpay_sandbox',
@@ -690,7 +691,8 @@ def _run_safe_migrations(cur, warehouse_id: int) -> None:
         """
         ALTER TABLE users
         DROP CONSTRAINT IF EXISTS users_role_check,
-        ADD CONSTRAINT users_role_check CHECK (
+        DROP CONSTRAINT IF EXISTS chk_users_role,
+        ADD CONSTRAINT chk_users_role CHECK (
             role IN ('customer', 'manager', 'merchandiser', 'admin')
         )
         """
@@ -707,7 +709,8 @@ def _run_safe_migrations(cur, warehouse_id: int) -> None:
         """
         ALTER TABLE products
         DROP CONSTRAINT IF EXISTS products_status_check,
-        ADD CONSTRAINT products_status_check CHECK (
+        DROP CONSTRAINT IF EXISTS chk_products_status,
+        ADD CONSTRAINT chk_products_status CHECK (
             status IN ('draft', 'in_review', 'published', 'archived')
         )
         """
@@ -1220,6 +1223,36 @@ def _run_pre_schema_migrations(cur) -> None:
             """
         )
 
+    cur.execute("SELECT to_regclass('public.product_variants') AS tbl")
+    if cur.fetchone()["tbl"] is not None:
+        cur.execute(
+            """
+            ALTER TABLE product_variants
+            ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT TRUE
+            """
+        )
+
+    cur.execute("SELECT to_regclass('public.orders') AS tbl")
+    if cur.fetchone()["tbl"] is not None:
+        cur.execute(
+            """
+            ALTER TABLE orders
+            ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+            """
+        )
+
+    cur.execute("SELECT to_regclass('public.outbox_events') AS tbl")
+    if cur.fetchone()["tbl"] is not None:
+        cur.execute(
+            """
+            ALTER TABLE outbox_events
+            ADD COLUMN IF NOT EXISTS attempts INTEGER NOT NULL DEFAULT 0,
+            ADD COLUMN IF NOT EXISTS next_retry_at TIMESTAMPTZ,
+            ADD COLUMN IF NOT EXISTS last_error TEXT,
+            ADD COLUMN IF NOT EXISTS published_at TIMESTAMPTZ
+            """
+        )
+
     cur.execute("SELECT to_regclass('public.promo_codes') AS tbl")
     if cur.fetchone()["tbl"] is not None:
         cur.execute(
@@ -1257,7 +1290,7 @@ def _run_pre_schema_migrations(cur) -> None:
 
 
 def init_db() -> None:
-    """Створити або оновити всі 25 таблиць PostgreSQL і синхронізувати CORPUS TERRAE."""
+    """Створити або оновити всі 29 таблиць PostgreSQL і синхронізувати CORPUS TERRAE."""
     schema_sql = SCHEMA_SQL_PATH.read_text(encoding="utf-8")
     with get_connection() as conn, conn.cursor() as cur:
         # 1. М'яко додаємо колонки для нових індексів і виконуємо DDL із schema.sql

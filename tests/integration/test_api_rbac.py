@@ -306,7 +306,7 @@ def test_manager_store_scope_pos_order_and_admin_access():
             "GET", "/api/v1/db/stats", headers=admin_headers
         )
         assert stats_status == 200
-        assert stats_data["total_tables"] == 26
+        assert stats_data["total_tables"] == 29
 
         users_status, _, users_data = _asgi_request(
             "GET", "/api/v1/admin/users", headers=admin_headers
