@@ -2152,7 +2152,7 @@ function mountStep1Shell(body) {
 }
 
 /* ==========================================================================
-   STEP 2 · CORPUS BANK (EXTERNAL PSP :8001) + BOGUS BANK SANDBOX (PCI SAQ-A)
+   STEP 2 · CORPUS BANK (EXTERNAL PSP :8101) + BOGUS BANK SANDBOX (PCI SAQ-A)
    ========================================================================== */
 
 let bankPollTimer = null;
@@ -2167,7 +2167,7 @@ export function stopBankPolling() {
 
 function isAllowedBankOrigin(origin) {
   if (!origin) return false;
-  const allowed = new Set(["http://127.0.0.1:8001", "http://localhost:8001"]);
+  const allowed = new Set(["http://127.0.0.1:8101", "http://localhost:8101"]);
   if (co.bankSession?.payment_url) {
     try {
       allowed.add(new URL(co.bankSession.payment_url).origin);
@@ -2320,7 +2320,7 @@ function buildStep2Payment() {
   const corpusBankBoxChildren = [
     el("div", { className: "checkout-section__head" }, [
       el("strong", { text: "CORPUS BANK · Реальний баланс і HMAC Webhook" }),
-      el("span", { className: "micro-label", text: ":8001" }),
+      el("span", { className: "micro-label", text: ":8101" }),
     ]),
     el("p", {
       className: "inline-note",
@@ -2477,7 +2477,7 @@ function buildStep2Payment() {
 
   return el("div", { className: "bank-shell" }, [
     el("div", { className: "bank-banner" }, [
-      el("span", { text: "CORPUS BANK PSP (:8001) · РЕАЛЬНИЙ БАЛАНС + HMAC" }),
+      el("span", { text: "CORPUS BANK PSP (:8101) · РЕАЛЬНИЙ БАЛАНС + HMAC" }),
       el("span", { text: "PCI DSS SAQ-A" }),
     ]),
     el("div", { className: "bank-head" }, [
@@ -2578,7 +2578,7 @@ function buildStep3Confirmed() {
         className: "btn btn--outline",
         text: "Кабінет CORPUS BANK ↗",
         attrs: {
-          href: "http://127.0.0.1:8001",
+          href: "http://127.0.0.1:8101",
           target: "_blank",
           rel: "noopener noreferrer",
         },

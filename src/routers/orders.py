@@ -26,7 +26,7 @@ def list_orders_route(user: CurrentUser) -> dict:
 
 @router.post("/{order_id}/bank-session")
 def create_bank_session_route(order_id: int, user: CurrentUser) -> dict:
-    """Створити платіжний інвойс у незалежному сервісі CORPUS BANK (:8001)."""
+    """Створити платіжний інвойс у незалежному сервісі CORPUS BANK (:8101)."""
     return order_service.create_bank_session(user["id"], user["email"], order_id)
 
 

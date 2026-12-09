@@ -27,7 +27,7 @@ def send_macos_banner(title: str, subtitle: str, message: str) -> None:
 def main() -> None:
     """Опитувати CORPUS BANK кожні 2 секунди й показувати нові транзакції на Mac."""
     # 1. Зчитуємо адресу банку із BANK_PUBLIC_URL та налаштовуємо HTTP без проксі
-    bank_base_url = os.getenv("BANK_PUBLIC_URL", "http://127.0.0.1:8001").rstrip("/")
+    bank_base_url = os.getenv("BANK_PUBLIC_URL", "http://127.0.0.1:8101").rstrip("/")
     events_url = f"{bank_base_url}/api/v1/events/recent"
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     last_id = 0

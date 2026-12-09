@@ -1,9 +1,9 @@
-"""HTTP-маршрут вхідних підписаних HMAC-SHA256 вебхуків від CORPUS BANK."""
+"""HTTP-маршрути вхідних підписаних HMAC-SHA256 вебхуків (CORPUS BANK, CORPUS CRM)."""
 
 from fastapi import APIRouter, Header, Request
 from starlette.concurrency import run_in_threadpool
 
-from services import order_service
+from services import crm_bridge_service, order_service
 
 router = APIRouter(prefix="/api/v1/webhooks", tags=["webhooks"])
 
@@ -22,4 +22,23 @@ async def corpus_bank_webhook_route(
         order_service.process_bank_webhook,
         raw_body,
         x_corpus_bank_signature,
+    )
+
+
+@router.post("/corpus-crm")
+async def corpus_crm_webhook_route(
+    request: Request,
+    x_corpus_crm_timestamp: str = Header(default="", alias="X-Corpus-Crm-Timestamp"),
+    x_corpus_crm_signature: str = Header(default="", alias="X-Corpus-Crm-Signature"),
+) -> dict:
+    """Прийняти підписаний Timestamp-HMAC вебхук авто-VIP від CORPUS CRM."""
+    # 1. Читаємо сирі байти тіла для перевірки Timestamp-bound HMAC-SHA256
+    raw_body = await request.body()
+
+    # 2. Виносимо перевірку підпису та оновлення customer_tier у threadpool
+    return await run_in_threadpool(
+        crm_bridge_service.process_crm_webhook,
+        raw_body,
+        x_corpus_crm_timestamp,
+        x_corpus_crm_signature,
     )

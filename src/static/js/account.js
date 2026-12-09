@@ -124,13 +124,21 @@ export function initAccount(appActions) {
       const targetTab = btn.dataset.accountTab;
       if (targetTab === "staff" && !isStaffUser()) return;
       if (targetTab === "studio" && !isMerchandiserUser()) return;
-      if ((targetTab === "orders" || targetTab === "wishlist") && isMerchandiserUser()) return;
+      if (
+        (targetTab === "orders" || targetTab === "wishlist" || targetTab === "support") &&
+        isMerchandiserUser()
+      ) {
+        return;
+      }
       state.activeAccountTab = targetTab;
       renderAccountDrawer();
       if (targetTab === "orders" && state.accessToken) {
         actions.refreshAll({ orders: true });
       } else if (targetTab === "wishlist" && state.accessToken) {
         actions.refreshAll({ wishlist: true });
+      } else if (targetTab === "support" && state.accessToken) {
+        actions.refreshAll({ orders: true });
+        actions.refreshSupport();
       } else if (targetTab === "profile" && state.accessToken) {
         actions.refreshAll({ addresses: true });
       } else if (targetTab === "staff" && isStaffUser()) {
@@ -149,6 +157,7 @@ export function renderAccountDrawer() {
   const titleEl = document.getElementById("account-drawer-title");
   const ordersTabBtn = document.getElementById("tab-account-orders");
   const wishlistTabBtn = document.getElementById("tab-account-wishlist");
+  const supportTabBtn = document.getElementById("tab-account-support");
   const staffTabBtn = document.getElementById("tab-account-staff");
   const studioTabBtn = document.getElementById("tab-account-studio");
   const staff = isStaffUser();
@@ -180,6 +189,10 @@ export function renderAccountDrawer() {
     wishlistTabBtn.hidden = merch;
     const wCount = state.wishlistIds ? state.wishlistIds.size : 0;
     wishlistTabBtn.textContent = wCount > 0 ? `Вибране (${wCount})` : "Вибране";
+  }
+
+  if (supportTabBtn) {
+    supportTabBtn.hidden = merch;
   }
 
   if (staffTabBtn) {
@@ -221,6 +234,8 @@ export function renderAccountDrawer() {
     renderOrdersTab(body);
   } else if (state.activeAccountTab === "wishlist" && !merch) {
     renderWishlistTab(body);
+  } else if (state.activeAccountTab === "support" && !merch) {
+    renderSupportTab(body);
   } else if (state.activeAccountTab === "staff" && staff) {
     renderStaffPanel(body);
   } else if (state.activeAccountTab === "studio" && merch) {
@@ -491,7 +506,7 @@ function buildOrderCard(order) {
           className: "text-link",
           text: "Квитанція банку ↗",
           attrs: {
-            href: `http://127.0.0.1:8001/pay/${encodeURIComponent(p.provider_payment_id)}`,
+            href: `http://127.0.0.1:8101/pay/${encodeURIComponent(p.provider_payment_id)}`,
             target: "_blank",
             rel: "noopener noreferrer",
           },
@@ -800,9 +815,9 @@ function renderProfileTab(container) {
     ]),
     el("a", {
       className: "btn btn--outline btn--full btn--sm",
-      text: "Відкрити CORPUS BANK (:8001 · Баланси й квитанції) ↗",
+      text: "Відкрити CORPUS BANK (:8101 · Баланси й квитанції) ↗",
       attrs: {
-        href: "http://127.0.0.1:8001",
+        href: "http://127.0.0.1:8101",
         target: "_blank",
         rel: "noopener noreferrer",
       },
@@ -810,6 +825,41 @@ function renderProfileTab(container) {
   ];
 
   if (isStaffUser()) {
+    userCardChildren.push(
+      el("a", {
+        className: "btn btn--outline btn--full btn--sm",
+        text: "Відкрити CORPUS CRM (:8102 · Клієнти 360° і тікети) ↗",
+        attrs: {
+          href: "http://127.0.0.1:8102",
+          target: "_blank",
+          rel: "noopener noreferrer",
+        },
+      }),
+    );
+    if (isAdminUser()) {
+      const syncBtn = el("button", {
+        className: "btn btn--subtle btn--full btn--sm",
+        text: "Синхронізувати CRM (Backfill + Outbox)",
+        attrs: { type: "button" },
+        on: {
+          click: async () => {
+            syncBtn.disabled = true;
+            try {
+              const bf = await api.crmBackfill();
+              const rl = await api.crmSyncOutbox();
+              showToast(
+                `CRM синхронізовано: ${bf.synced_customers || 0} клієнтів, ${rl.published || 0} подій`,
+              );
+            } catch (err) {
+              showToast(err.message || "Помилка синхронізації CRM", { type: "error" });
+            } finally {
+              syncBtn.disabled = false;
+            }
+          },
+        },
+      });
+      userCardChildren.push(syncBtn);
+    }
     userCardChildren.push(
       el("button", {
         className: "btn btn--primary btn--full btn--sm staff-shortcut-btn",
@@ -1260,4 +1310,192 @@ function buildAuthBlock() {
   );
 
   return el("section", { className: "section-block" }, [modeSwitch, form]);
+}
+
+function renderSupportTab(container) {
+  if (!state.accessToken) {
+    container.replaceChildren(
+      el("div", { className: "empty-state" }, [
+        el("h3", { className: "empty-state__title", text: "Підтримка і сповіщення" }),
+        el("p", {
+          className: "empty-state__desc",
+          text: "Увійдіть в акаунт, щоб створювати звернення до підтримки та бачити сповіщення CORPUS CRM.",
+        }),
+        el("button", {
+          className: "btn btn--primary",
+          text: "Увійти в акаунт",
+          attrs: { type: "button" },
+          on: {
+            click: () => {
+              state.activeAccountTab = "profile";
+              renderAccountDrawer();
+            },
+          },
+        }),
+      ]),
+    );
+    return;
+  }
+
+  const orderOptions = [
+    el("option", { text: "Загальне питання (без замовлення)", attrs: { value: "" } }),
+    ...(state.orders || []).map((o) =>
+      el("option", {
+        text: `Замовлення №${o.id} · ${formatMoney(o.total)}`,
+        attrs: { value: String(o.id) },
+      }),
+    ),
+  ];
+  const orderSelect = el("select", { className: "input" }, orderOptions);
+  const categorySelect = el(
+    "select",
+    { className: "input" },
+    [
+      ["order", "Замовлення"],
+      ["delivery", "Доставка"],
+      ["sizing", "Розмір і посадка"],
+      ["payment", "Оплата"],
+      ["return", "Повернення / Обмін"],
+      ["other", "Інше"],
+    ].map(([val, label]) => el("option", { text: label, attrs: { value: val } })),
+  );
+  const subjectInput = el("input", {
+    className: "input",
+    attrs: { type: "text", required: true, maxlength: "200", placeholder: "Коротка тема звернення" },
+  });
+  const messageInput = el("textarea", {
+    className: "input",
+    attrs: { rows: "3", required: true, maxlength: "3000", placeholder: "Опишіть ваше питання..." },
+  });
+  const submitBtn = el("button", {
+    className: "btn btn--primary btn--full btn--sm",
+    text: "Надіслати звернення в CORPUS CRM",
+    attrs: { type: "submit" },
+  });
+
+  const ticketForm = el(
+    "form",
+    {
+      className: "stack-sm",
+      on: {
+        submit: async (e) => {
+          e.preventDefault();
+          const subject = subjectInput.value.trim();
+          const message = messageInput.value.trim();
+          if (subject.length < 2 || message.length < 2) return;
+          submitBtn.disabled = true;
+          try {
+            await api.createSupportTicket({
+              order_id: orderSelect.value ? Number(orderSelect.value) : null,
+              category: categorySelect.value,
+              subject,
+              message,
+            });
+            subjectInput.value = "";
+            messageInput.value = "";
+            showToast("Звернення створено в CORPUS CRM");
+            await actions.refreshSupport();
+          } catch (err) {
+            showToast(err.message || "Не вдалося створити звернення", { type: "error" });
+          } finally {
+            submitBtn.disabled = false;
+          }
+        },
+      },
+    },
+    [
+      el("span", { className: "micro-label", text: "Нове звернення до підтримки" }),
+      orderSelect,
+      categorySelect,
+      subjectInput,
+      messageInput,
+      submitBtn,
+    ],
+  );
+
+  const tickets = state.supportTickets || [];
+  const ticketsNodes = tickets.length
+    ? tickets.map((t) => {
+        const replyInput = el("input", {
+          className: "input",
+          attrs: { type: "text", placeholder: "Додати повідомлення..." },
+        });
+        const replyBtn = el("button", {
+          className: "btn btn--outline btn--sm",
+          text: "Надіслати",
+          attrs: { type: "button" },
+          on: {
+            click: async () => {
+              const text = replyInput.value.trim();
+              if (!text) return;
+              replyBtn.disabled = true;
+              try {
+                await api.replySupportTicket(t.id, text);
+                replyInput.value = "";
+                showToast("Повідомлення надіслано");
+                await actions.refreshSupport();
+              } catch (err) {
+                showToast(err.message || "Помилка відправки", { type: "error" });
+              } finally {
+                replyBtn.disabled = false;
+              }
+            },
+          },
+        });
+
+        return el("article", { className: "order-card" }, [
+          el("div", { className: "order-card__head" }, [
+            el("strong", { text: `#${t.id} · ${t.subject}` }),
+            el("span", { className: "status-badge", text: t.status }),
+          ]),
+          el("div", {
+            className: "inline-note",
+            text: `${t.category}${t.external_order_id ? ` · Замовлення №${t.external_order_id}` : ""}`,
+          }),
+          el(
+            "div",
+            { className: "stack-xs" },
+            (t.messages || []).map((m) =>
+              el("div", { className: "inline-note" }, [
+                el("strong", {
+                  text: `${m.sender_type === "operator" ? "Підтримка" : "Ви"}: `,
+                }),
+                m.body,
+              ]),
+            ),
+          ),
+          t.status !== "closed"
+            ? el("div", { className: "inline-row" }, [replyInput, replyBtn])
+            : null,
+        ]);
+      })
+    : [el("p", { className: "inline-note", text: "Звернень поки немає." })];
+
+  const notifications = state.supportNotifications || [];
+  const notifNodes = notifications.length
+    ? notifications.slice(0, 12).map((n) =>
+        el("article", { className: "order-card" }, [
+          el("div", { className: "order-card__head" }, [
+            el("strong", { text: n.subject }),
+            el("span", { className: "micro-label", text: n.template_key }),
+          ]),
+          el("p", { className: "inline-note", text: n.body }),
+        ]),
+      )
+    : [el("p", { className: "inline-note", text: "Персональних сповіщень поки немає." })];
+
+  container.replaceChildren(
+    el("section", { className: "section-block" }, [ticketForm]),
+    el("section", { className: "section-block" }, [
+      el("span", { className: "micro-label", text: `Мої звернення (${tickets.length})` }),
+      ...ticketsNodes,
+    ]),
+    el("section", { className: "section-block" }, [
+      el("span", {
+        className: "micro-label",
+        text: `Сповіщення CORPUS CRM (${notifications.length})`,
+      }),
+      ...notifNodes,
+    ]),
+  );
 }

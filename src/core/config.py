@@ -6,6 +6,8 @@ from dataclasses import dataclass
 DEV_DEFAULT_JWT_SECRET = "corpus-terrae-dev-secret-change-in-prod-32b"
 DEV_DEFAULT_BANK_MERCHANT_KEY = "cb_live_corpus_terrae_merchant_key_2026"
 DEV_DEFAULT_BANK_WEBHOOK_SECRET = "cb_whsec_corpus_terrae_hmac_secret_2026"
+DEV_DEFAULT_CRM_SERVICE_KEY = "cc_live_corpus_terrae_crm_key_2026"
+DEV_DEFAULT_CRM_WEBHOOK_SECRET = "cc_whsec_corpus_terrae_crm_hmac_2026"
 
 
 def _parse_bool(raw: str | None, default: bool = False) -> bool:
@@ -31,6 +33,10 @@ class Settings:
     bank_public_url: str
     bank_merchant_key: str
     bank_webhook_secret: str
+    crm_api_url: str
+    crm_public_url: str
+    crm_service_key: str
+    crm_webhook_secret: str
     store_public_url: str
 
 
@@ -45,12 +51,16 @@ def load_settings() -> Settings:
     jwt_secret = os.getenv("JWT_SECRET", DEV_DEFAULT_JWT_SECRET)
     jwt_ttl_seconds = int(os.getenv("JWT_TTL_SECONDS", "1800"))
     refresh_ttl_seconds = int(os.getenv("REFRESH_TTL_SECONDS", str(60 * 60 * 24 * 14)))
-    bank_api_url = os.getenv("BANK_API_URL", "http://127.0.0.1:8001").rstrip("/")
-    bank_public_url = os.getenv("BANK_PUBLIC_URL", "http://127.0.0.1:8001").rstrip("/")
+    bank_api_url = os.getenv("BANK_API_URL", "http://127.0.0.1:8101").rstrip("/")
+    bank_public_url = os.getenv("BANK_PUBLIC_URL", "http://127.0.0.1:8101").rstrip("/")
     bank_merchant_key = os.getenv("BANK_MERCHANT_KEY", DEV_DEFAULT_BANK_MERCHANT_KEY)
     bank_webhook_secret = os.getenv(
         "BANK_WEBHOOK_SECRET", DEV_DEFAULT_BANK_WEBHOOK_SECRET
     )
+    crm_api_url = os.getenv("CRM_API_URL", "http://127.0.0.1:8102").rstrip("/")
+    crm_public_url = os.getenv("CRM_PUBLIC_URL", "http://127.0.0.1:8102").rstrip("/")
+    crm_service_key = os.getenv("CRM_SERVICE_KEY", DEV_DEFAULT_CRM_SERVICE_KEY)
+    crm_webhook_secret = os.getenv("CRM_WEBHOOK_SECRET", DEV_DEFAULT_CRM_WEBHOOK_SECRET)
     store_public_url = os.getenv("STORE_PUBLIC_URL", "http://127.0.0.1:8000").rstrip(
         "/"
     )
@@ -78,6 +88,22 @@ def load_settings() -> Settings:
                 "У production-середовищі обов'язково задайте надійний "
                 "BANK_WEBHOOK_SECRET (мінімум 16 символів)"
             )
+        if (
+            crm_service_key == DEV_DEFAULT_CRM_SERVICE_KEY
+            or len(crm_service_key.strip()) < 16
+        ):
+            raise RuntimeError(
+                "У production-середовищі обов'язково задайте надійний "
+                "CRM_SERVICE_KEY (мінімум 16 символів)"
+            )
+        if (
+            crm_webhook_secret == DEV_DEFAULT_CRM_WEBHOOK_SECRET
+            or len(crm_webhook_secret.strip()) < 16
+        ):
+            raise RuntimeError(
+                "У production-середовищі обов'язково задайте надійний "
+                "CRM_WEBHOOK_SECRET (мінімум 16 символів)"
+            )
 
     # 3. Повертаємо незмінний об'єкт налаштувань
     return Settings(
@@ -93,6 +119,10 @@ def load_settings() -> Settings:
         bank_public_url=bank_public_url,
         bank_merchant_key=bank_merchant_key,
         bank_webhook_secret=bank_webhook_secret,
+        crm_api_url=crm_api_url,
+        crm_public_url=crm_public_url,
+        crm_service_key=crm_service_key,
+        crm_webhook_secret=crm_webhook_secret,
         store_public_url=store_public_url,
     )
 

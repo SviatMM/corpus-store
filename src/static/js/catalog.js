@@ -797,14 +797,30 @@ export function renderProductModal(productId, preferredVariantId = null, { fresh
   ]);
 
   const hasStock = Number(activeVariant.total_available_qty || 0) > 0;
-  const addBtn = el("button", {
-    className: "btn btn--primary btn--full",
-    text: hasStock ? "Додати до кошика" : "Немає в наявності",
-    attrs: { type: "button", disabled: !hasStock },
-    on: {
-      click: () => actions.quickAddVariant(activeVariant, addBtn),
-    },
-  });
+  const isBisSubscribed =
+    state.backInStockVariantIds &&
+    state.backInStockVariantIds.has(Number(activeVariant.id));
+  const addBtn = hasStock
+    ? el("button", {
+        className: "btn btn--primary btn--full",
+        text: "Додати до кошика",
+        attrs: { type: "button" },
+        on: {
+          click: () => actions.quickAddVariant(activeVariant, addBtn),
+        },
+      })
+    : el("button", {
+        className: isBisSubscribed
+          ? "btn btn--subtle btn--full"
+          : "btn btn--outline btn--full",
+        text: isBisSubscribed
+          ? "Сповіщення активне ✓ (скасувати)"
+          : "Повідомити, коли з'явиться",
+        attrs: { type: "button" },
+        on: {
+          click: () => actions.toggleBackInStock(activeVariant, addBtn),
+        },
+      });
 
   const pdpHeartBtn = buildWishlistHeartButton(product, { variant: "pdp" });
   const ctaRow = el("div", { className: "pdp-cta-row" }, [addBtn, pdpHeartBtn]);

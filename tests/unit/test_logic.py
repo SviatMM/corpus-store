@@ -383,12 +383,14 @@ def test_split_pib_and_email_helpers():
 
 
 def test_production_config_rejects_default_jwt_secret(monkeypatch):
-    """У production-режимі load_settings відхиляє дефолтні JWT і банківські секрети."""
+    """У production load_settings відхиляє дефолтні JWT, банківські та CRM-секрети."""
     # 1. Без JWT_SECRET — помилка
     monkeypatch.setenv("APP_ENV", "production")
     monkeypatch.delenv("JWT_SECRET", raising=False)
     monkeypatch.delenv("BANK_MERCHANT_KEY", raising=False)
     monkeypatch.delenv("BANK_WEBHOOK_SECRET", raising=False)
+    monkeypatch.delenv("CRM_SERVICE_KEY", raising=False)
+    monkeypatch.delenv("CRM_WEBHOOK_SECRET", raising=False)
     with pytest.raises(RuntimeError, match="JWT_SECRET"):
         load_settings()
 
@@ -402,8 +404,17 @@ def test_production_config_rejects_default_jwt_secret(monkeypatch):
     with pytest.raises(RuntimeError, match="BANK_WEBHOOK_SECRET"):
         load_settings()
 
-    # 4. Усі 3 секрети задано — конфіг проходить валідацію
+    # 4. Із валідними банківськими ключами, але дефолтними CRM-секретами — помилка
     monkeypatch.setenv("BANK_WEBHOOK_SECRET", "prod_webhook_secret_2026_secure")
+    with pytest.raises(RuntimeError, match="CRM_SERVICE_KEY"):
+        load_settings()
+
+    monkeypatch.setenv("CRM_SERVICE_KEY", "prod_crm_service_key_2026_secure")
+    with pytest.raises(RuntimeError, match="CRM_WEBHOOK_SECRET"):
+        load_settings()
+
+    # 5. Усі 5 секретів задано — конфіг проходить валідацію
+    monkeypatch.setenv("CRM_WEBHOOK_SECRET", "prod_crm_webhook_secret_2026_secure")
     prod = load_settings()
     assert prod.app_env == "production"
     assert prod.jwt_ttl_seconds == 1800

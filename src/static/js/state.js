@@ -154,6 +154,9 @@ export const state = {
   },
   wishlistIds: new Set(),
   wishlistItems: [],
+  backInStockVariantIds: new Set(),
+  supportTickets: [],
+  supportNotifications: [],
 
   cart: {
     items: [],
@@ -247,6 +250,9 @@ export function clearAuthSession({ manual = false } = {}) {
   state.orders = [];
   state.wishlistIds = new Set();
   state.wishlistItems = [];
+  state.backInStockVariantIds = new Set();
+  state.supportTickets = [];
+  state.supportNotifications = [];
   state.supply = { suppliers: [], purchase_orders: [], transfers: [] };
   state.dbStats = null;
   state.adminOrders = [];

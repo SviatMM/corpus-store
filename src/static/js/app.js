@@ -303,6 +303,14 @@ async function refreshAll({
         })
         .catch(() => {}),
     );
+    tasks.push(
+      api
+        .getBackInStock()
+        .then((res) => {
+          state.backInStockVariantIds = new Set((res.variant_ids || []).map(Number));
+        })
+        .catch(() => {}),
+    );
   }
   if (addresses && state.accessToken) {
     tasks.push(
@@ -414,10 +422,13 @@ const actions = {
       await loadStudioOverview();
     } else {
       await refreshAll({
-        orders: safeTab === "orders" && !isMerchandiserUser(),
+        orders: (safeTab === "orders" || safeTab === "support") && !isMerchandiserUser(),
         wishlist: safeTab === "wishlist" && !isMerchandiserUser(),
         addresses: safeTab === "profile",
       });
+      if (safeTab === "support" && state.accessToken && !isMerchandiserUser()) {
+        await actions.refreshSupport();
+      }
     }
   },
 
@@ -514,6 +525,56 @@ const actions = {
       showToast(err.message || "Не вдалося оновити Вибране", { type: "error" });
     } finally {
       wishlistLocks.delete(pid);
+      if (triggerBtn) triggerBtn.disabled = false;
+    }
+  },
+
+  async refreshSupport() {
+    if (!state.accessToken) return;
+    try {
+      const [ticketsRes, notifRes] = await Promise.all([
+        api.getSupportTickets(),
+        api.getSupportNotifications(),
+      ]);
+      state.supportTickets = ticketsRes.tickets || [];
+      state.supportNotifications = notifRes.notifications || [];
+      if (state.activeOverlay === "account" && state.activeAccountTab === "support") {
+        renderAccountDrawer();
+      }
+    } catch {
+      // CRM може бути тимчасово зупинений — вітрина не падає
+    }
+  },
+
+  async toggleBackInStock(variant, triggerBtn = null) {
+    if (!variant || !variant.id) return;
+    if (!state.accessToken) {
+      showToast("Увійдіть в акаунт, щоб підписатися на повідомлення про наявність", {
+        actionLabel: "Увійти",
+        onAction: () => actions.openAccount("profile"),
+      });
+      return;
+    }
+
+    const vid = Number(variant.id);
+    if (triggerBtn) triggerBtn.disabled = true;
+    try {
+      const already = state.backInStockVariantIds.has(vid);
+      const res = already
+        ? await api.unsubscribeBackInStock(vid)
+        : await api.subscribeBackInStock(vid);
+      state.backInStockVariantIds = new Set((res.variant_ids || []).map(Number));
+      showToast(
+        already
+          ? "Підписку Back-in-Stock скасовано"
+          : `Повідомимо, коли розмір ${variant.size} з'явиться у наявності`,
+      );
+      if (state.activeOverlay === "product" && state.activeProductId) {
+        renderProductModal(state.activeProductId, vid);
+      }
+    } catch (err) {
+      showToast(err.message || "CORPUS CRM тимчасово недоступний", { type: "error" });
+    } finally {
       if (triggerBtn) triggerBtn.disabled = false;
     }
   },

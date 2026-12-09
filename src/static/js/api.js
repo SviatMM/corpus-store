@@ -625,4 +625,55 @@ export const api = {
       body: payload,
     });
   },
+
+  getBackInStock() {
+    return request("/api/v1/back-in-stock", { auth: true });
+  },
+
+  subscribeBackInStock(variantId) {
+    return request("/api/v1/back-in-stock", {
+      method: "POST",
+      auth: true,
+      body: { variant_id: Number(variantId) },
+    });
+  },
+
+  unsubscribeBackInStock(variantId) {
+    return request(`/api/v1/back-in-stock/${encodeURIComponent(variantId)}`, {
+      method: "DELETE",
+      auth: true,
+    });
+  },
+
+  getSupportTickets() {
+    return request("/api/v1/support/tickets", { auth: true });
+  },
+
+  createSupportTicket(payload) {
+    return request("/api/v1/support/tickets", {
+      method: "POST",
+      auth: true,
+      body: payload,
+    });
+  },
+
+  replySupportTicket(ticketId, body) {
+    return request(`/api/v1/support/tickets/${encodeURIComponent(ticketId)}/messages`, {
+      method: "POST",
+      auth: true,
+      body: { body },
+    });
+  },
+
+  getSupportNotifications() {
+    return request("/api/v1/support/notifications", { auth: true });
+  },
+
+  crmBackfill() {
+    return request("/api/v1/admin/crm/backfill", { method: "POST", auth: true });
+  },
+
+  crmSyncOutbox() {
+    return request("/api/v1/admin/crm/sync-outbox", { method: "POST", auth: true });
+  },
 };
