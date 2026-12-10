@@ -279,13 +279,13 @@ def create_pos_order(
         )
         inv_by_var = {row["variant_id"]: row for row in cur.fetchall()}
 
-        for item in items_to_buy:
-            inv = inv_by_var.get(item["variant_id"])
+        for buy_item in items_to_buy:
+            inv = inv_by_var.get(buy_item["variant_id"])
             available = (inv["stock_qty"] - inv["reserved_qty"]) if inv else 0
-            if item["quantity"] > available:
+            if buy_item["quantity"] > available:
                 raise ConflictError(
                     f"У «{source_loc['name']}» доступно лише {available} шт. "
-                    f"«{item['name']}» ({item['size']})"
+                    f"«{buy_item['name']}» ({buy_item['size']})"
                 )
 
         # 4. Перевіряємо адресу доставки й рахуємо суму, промокод та доставку
@@ -362,14 +362,14 @@ def create_pos_order(
         total = (subtotal - discount + delivery_cost).quantize(Decimal("0.01"))
 
         # 5. Списуємо залишок у inventory та зберігаємо orders + order_items
-        for item in items_to_buy:
+        for buy_item in items_to_buy:
             cur.execute(
                 """
                 UPDATE inventory
                 SET stock_qty = stock_qty - %s
                 WHERE location_id = %s AND variant_id = %s
                 """,
-                (item["quantity"], source_loc["id"], item["variant_id"]),
+                (buy_item["quantity"], source_loc["id"], buy_item["variant_id"]),
             )
 
         order_status = "paid" if is_pos_terminal else "packing"
@@ -401,10 +401,10 @@ def create_pos_order(
         )
         order_id = cur.fetchone()["id"]
 
-        for item in items_to_buy:
-            unit_price = Decimal(str(item["price"]))
-            line_total = (unit_price * item["quantity"]).quantize(Decimal("0.01"))
-            size_and_color = f"{item['size']} · {item['color']}"
+        for buy_item in items_to_buy:
+            unit_price = Decimal(str(buy_item["price"]))
+            line_total = (unit_price * buy_item["quantity"]).quantize(Decimal("0.01"))
+            size_and_color = f"{buy_item['size']} · {buy_item['color']}"
             cur.execute(
                 """
                 INSERT INTO order_items (
@@ -415,12 +415,12 @@ def create_pos_order(
                 """,
                 (
                     order_id,
-                    item["variant_id"],
-                    item["sku"],
-                    item["name"],
+                    buy_item["variant_id"],
+                    buy_item["sku"],
+                    buy_item["name"],
                     size_and_color,
                     unit_price,
-                    item["quantity"],
+                    buy_item["quantity"],
                     line_total,
                 ),
             )

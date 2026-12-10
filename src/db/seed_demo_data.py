@@ -558,7 +558,7 @@ def seed_demo_dataset(target_orders: int = 72) -> dict:
                 city_and_branch = f"{store['name']} ({store['city']})"
                 delivery_cost = Decimal("0.00")
                 provider = "pos_terminal"
-                manager_note = f"POS-продаж у {store['name']}"
+                manager_note: str | None = f"POS-продаж у {store['name']}"
             else:
                 is_pickup = rng.random() < 0.22
                 if is_pickup:

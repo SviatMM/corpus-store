@@ -170,6 +170,15 @@ def reset_login_failures(user_id: int) -> None:
         )
 
 
+def update_user_password_hash(user_id: int, new_password_hash: str) -> None:
+    """Оновити password_hash користувача після прозорого апгрейду PBKDF2 до 600k."""
+    with get_connection() as conn, conn.transaction(), conn.cursor() as cur:
+        cur.execute(
+            "UPDATE users SET password_hash = %s WHERE id = %s",
+            (new_password_hash, user_id),
+        )
+
+
 def save_refresh_token(user_id: int, token_hash: str, ttl_seconds: int) -> dict:
     """Зберегти SHA-256 хеш Refresh-токена у таблицю refresh_tokens."""
     expires_at = datetime.now(UTC) + timedelta(seconds=ttl_seconds)
@@ -194,6 +203,7 @@ def rotate_refresh_token(
 ) -> dict:
     """Атомарно перевірити, відкликати старий Refresh-токен і записати новий."""
     new_expires_at = datetime.now(UTC) + timedelta(seconds=ttl_seconds)
+    reuse_detected = False
     with get_connection() as conn, conn.transaction(), conn.cursor() as cur:
         # 1. Блокуємо запис старого токена через FOR UPDATE проти гонок ротації
         cur.execute(
@@ -209,36 +219,56 @@ def rotate_refresh_token(
         if token_row is None:
             raise UnauthorizedError("Refresh-токен недійсний")
         if token_row["revoked_at"] is not None:
-            raise UnauthorizedError("Refresh-токен вже використано або відкликано")
-        if token_row["expires_at"] <= datetime.now(UTC):
-            raise UnauthorizedError(
-                "Термін дії Refresh-токена вийшов — увійдіть повторно"
+            # 1a. Reuse Detection: компрометація токена → відкликаємо ВСІ сесії юзера
+            cur.execute(
+                """
+                UPDATE refresh_tokens
+                SET revoked_at = NOW()
+                WHERE user_id = %s AND revoked_at IS NULL
+                """,
+                (token_row["user_id"],),
+            )
+            reuse_detected = True
+        else:
+            if token_row["expires_at"] <= datetime.now(UTC):
+                raise UnauthorizedError(
+                    "Термін дії Refresh-токена вийшов — увійдіть повторно"
+                )
+
+            # 2. Перевіряємо активність власника токена разом із даними локації
+            cur.execute(
+                f"{_PUBLIC_USER_SELECT} WHERE u.id = %s",
+                (token_row["user_id"],),
+            )
+            user_row = cur.fetchone()
+            if user_row is None or not user_row["is_active"]:
+                raise UnauthorizedError(
+                    "Користувача не знайдено або акаунт деактивовано"
+                )
+
+            # 3. Відкликаємо старий токен і зберігаємо хеш нового в одній транзакції
+            cur.execute(
+                "UPDATE refresh_tokens SET revoked_at = now() WHERE id = %s",
+                (token_row["id"],),
+            )
+            cur.execute(
+                """
+                INSERT INTO refresh_tokens (user_id, token_hash, expires_at)
+                VALUES (%s, %s, %s)
+                """,
+                (user_row["id"], new_token_hash, new_expires_at),
             )
 
-        # 2. Перевіряємо активність власника токена разом із даними локації
-        cur.execute(
-            f"{_PUBLIC_USER_SELECT} WHERE u.id = %s",
-            (token_row["user_id"],),
-        )
-        user_row = cur.fetchone()
-        if user_row is None or not user_row["is_active"]:
-            raise UnauthorizedError("Користувача не знайдено або акаунт деактивовано")
+            # 4. Повертаємо публічний профіль власника оновленої сесії
+            return format_public_user(user_row)
 
-        # 3. Відкликаємо старий токен і зберігаємо хеш нового токена в одній транзакції
-        cur.execute(
-            "UPDATE refresh_tokens SET revoked_at = now() WHERE id = %s",
-            (token_row["id"],),
+    # 5. Транзакцію масового відкликання зафіксовано — повертаємо 401 Unauthorized
+    if reuse_detected:
+        raise UnauthorizedError(
+            "Виявлено повторне використання Refresh-токена — "
+            "усі активні сесії відкликано"
         )
-        cur.execute(
-            """
-            INSERT INTO refresh_tokens (user_id, token_hash, expires_at)
-            VALUES (%s, %s, %s)
-            """,
-            (user_row["id"], new_token_hash, new_expires_at),
-        )
-
-        # 4. Повертаємо публічний профіль власника оновленої сесії
-        return format_public_user(user_row)
+    raise UnauthorizedError("Refresh-токен недійсний")
 
 
 def revoke_refresh_token(token_hash: str) -> bool:

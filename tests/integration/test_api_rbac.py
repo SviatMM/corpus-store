@@ -1,78 +1,13 @@
 """Інтеграційні тести RBAC, Auth 2.0, POS-замовлень, резервів і заголовків API."""
 
-import asyncio
 import base64
-import json
 import struct
 import uuid
 import zlib
 from pathlib import Path
-from urllib.parse import urlsplit
 
-from api import app
+from conftest import asgi_request as _asgi_request
 from db.connection import get_connection
-
-
-def _asgi_request(
-    method: str,
-    path: str,
-    *,
-    body: dict | None = None,
-    headers: dict[str, str] | None = None,
-) -> tuple[int, dict[str, str], dict | str]:
-    """Виконати реальний ASGI-запит через FastAPI app без зовнішнього клієнта."""
-    split = urlsplit(path)
-    raw_body = json.dumps(body).encode("utf-8") if body is not None else b""
-
-    req_headers: list[tuple[bytes, bytes]] = [(b"host", b"testserver")]
-    if body is not None:
-        req_headers.append((b"content-type", b"application/json"))
-        req_headers.append((b"content-length", str(len(raw_body)).encode("ascii")))
-    for key, val in (headers or {}).items():
-        req_headers.append((key.lower().encode("latin-1"), val.encode("latin-1")))
-
-    scope = {
-        "type": "http",
-        "asgi": {"version": "3.0"},
-        "http_version": "1.1",
-        "method": method.upper(),
-        "scheme": "http",
-        "path": split.path,
-        "raw_path": split.path.encode("utf-8"),
-        "query_string": split.query.encode("utf-8"),
-        "headers": req_headers,
-        "client": ("127.0.0.1", 50000),
-        "server": ("testserver", 80),
-    }
-
-    sent_body = False
-    status_code = 500
-    resp_headers: dict[str, str] = {}
-    chunks: list[bytes] = []
-
-    async def receive() -> dict:
-        nonlocal sent_body
-        if not sent_body:
-            sent_body = True
-            return {"type": "http.request", "body": raw_body, "more_body": False}
-        return {"type": "http.disconnect"}
-
-    async def send(message: dict) -> None:
-        nonlocal status_code
-        if message["type"] == "http.response.start":
-            status_code = message["status"]
-            for k, v in message.get("headers", []):
-                resp_headers[k.decode("latin-1").lower()] = v.decode("latin-1")
-        elif message["type"] == "http.response.body":
-            chunks.append(message.get("body", b""))
-
-    asyncio.run(app(scope, receive, send))
-    raw_resp = b"".join(chunks).decode("utf-8")
-    try:
-        parsed: dict | str = json.loads(raw_resp) if raw_resp else {}
-    except json.JSONDecodeError:
-        parsed = raw_resp
-    return status_code, resp_headers, parsed
 
 
 def _login(email: str, password: str) -> dict:
@@ -501,7 +436,8 @@ def test_saved_addresses_crud_idor_and_streets_endpoint():
             "/api/v1/auth/register",
             body={"email": other_email, "password": "password123"},
         )
-        assert s1 == 201 and s2 == 201
+        assert s1 == 201
+        assert s2 == 201
         user_ids.extend([reg1["user"]["id"], reg2["user"]["id"]])
         h1 = {"Authorization": f"Bearer {reg1['access_token']}"}
         h2 = {"Authorization": f"Bearer {reg2['access_token']}"}
@@ -577,7 +513,8 @@ def test_saved_addresses_crud_idor_and_streets_endpoint():
             "e71abb60-4b33-11e4-ab6d-005056801329&q=Дорошенка",
         )
         assert st_status == 200
-        assert "streets" in st_data and "source" in st_data
+        assert "streets" in st_data
+        assert "source" in st_data
     finally:
         if user_ids:
             with get_connection() as conn, conn.cursor() as cur:

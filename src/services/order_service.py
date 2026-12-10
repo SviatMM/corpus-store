@@ -154,11 +154,21 @@ def create_bank_session(user_id: int, user_email: str, order_id: int) -> dict:
     }
 
 
-def process_bank_webhook(raw_body: bytes, signature: str) -> dict:
-    """Перевірити HMAC-SHA256 підпис CORPUS BANK і закрити оплату замовлення."""
-    # 1. Верифікуємо криптографічний підпис вебхука
-    if not bank_client.verify_bank_webhook_signature(raw_body, signature):
-        raise UnauthorizedError("Недійсний HMAC-SHA256 підпис вебхука CORPUS BANK")
+def process_bank_webhook(
+    raw_body: bytes,
+    signature: str,
+    timestamp: str | None = None,
+) -> dict:
+    """Перевірити Timestamp-HMAC підпис CORPUS BANK і закрити оплату замовлення."""
+    # 1. Верифікуємо криптографічний підпис вебхука та вікно свіжості (±300 с)
+    if not bank_client.verify_bank_webhook_signature(
+        raw_body,
+        signature,
+        timestamp=timestamp,
+    ):
+        raise UnauthorizedError(
+            "Недійсний HMAC-SHA256 підпис або timestamp вебхука CORPUS BANK"
+        )
 
     # 2. Парсимо JSON-подію, валідуємо поля та проводимо ACID-оновлення в store_db
     try:
@@ -262,7 +272,7 @@ def cancel_user_order(user_id: int, order_id: int) -> dict:
             bank_refund_status = "failed_queued_for_retry"
 
     # 3. Повертаємо скасоване замовлення, деталі рефанду й оновлену історію покупця
-    result = {
+    result: dict[str, object] = {
         "order": cancelled,
         "bank_refund": bank_refund,
         "orders": order_repo.load_user_orders(user_id),

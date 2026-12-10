@@ -1,8 +1,5 @@
 """Регресійні тести Sprint 1 (P0 безпека, Outbox, гонки, LTV, RBAC, промо, seed)."""
 
-import asyncio
-import hashlib
-import hmac
 import json
 import threading
 import uuid
@@ -10,11 +7,11 @@ from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
-from urllib.parse import urlsplit
 
 import pytest
 
-from api import app
+from conftest import asgi_request as _asgi_request
+from conftest import make_bank_webhook_headers
 from core import config as app_config
 from core.exceptions import StoreError
 from core.security import hash_password
@@ -23,83 +20,6 @@ from db.connection import get_connection
 from repositories import admin_repo, crm_outbox_repo, order_repo
 from services import admin_service, bank_client, outbox_relay
 from services.order_service import SANDBOX_PROVIDERS
-
-
-def _sign_bank_webhook(raw_body: bytes) -> str:
-    """Обчислити еталонний HMAC-SHA256 підпис вебхука CORPUS BANK."""
-    digest = hmac.new(
-        app_config.settings.bank_webhook_secret.encode("utf-8"),
-        raw_body,
-        hashlib.sha256,
-    ).hexdigest()
-    return f"sha256={digest}"
-
-
-def _asgi_request(
-    method: str,
-    path: str,
-    *,
-    body: dict | bytes | None = None,
-    headers: dict[str, str] | None = None,
-) -> tuple[int, dict[str, str], dict | str]:
-    """Виконати реальний HTTP-запит через FastAPI ASGI без зовнішнього сокета."""
-    split = urlsplit(path)
-    if isinstance(body, bytes):
-        raw_body = body
-    elif body is not None:
-        raw_body = json.dumps(body, ensure_ascii=False).encode("utf-8")
-    else:
-        raw_body = b""
-
-    req_headers: list[tuple[bytes, bytes]] = [(b"host", b"testserver")]
-    if body is not None:
-        req_headers.append((b"content-type", b"application/json"))
-        req_headers.append((b"content-length", str(len(raw_body)).encode("ascii")))
-    for key, val in (headers or {}).items():
-        req_headers.append((key.lower().encode("latin-1"), val.encode("latin-1")))
-
-    scope = {
-        "type": "http",
-        "asgi": {"version": "3.0"},
-        "http_version": "1.1",
-        "method": method.upper(),
-        "scheme": "http",
-        "path": split.path,
-        "raw_path": split.path.encode("utf-8"),
-        "query_string": split.query.encode("utf-8"),
-        "headers": req_headers,
-        "client": ("127.0.0.1", 50000),
-        "server": ("testserver", 80),
-    }
-
-    sent = False
-    status_code = 500
-    resp_headers: dict[str, str] = {}
-    chunks: list[bytes] = []
-
-    async def receive() -> dict:
-        nonlocal sent
-        if not sent:
-            sent = True
-            return {"type": "http.request", "body": raw_body, "more_body": False}
-        return {"type": "http.disconnect"}
-
-    async def send(message: dict) -> None:
-        nonlocal status_code
-        if message["type"] == "http.response.start":
-            status_code = message["status"]
-            for k, v in message.get("headers", []):
-                resp_headers[k.decode("latin-1").lower()] = v.decode("latin-1")
-        elif message["type"] == "http.response.body":
-            chunks.append(message.get("body", b""))
-
-    asyncio.run(app(scope, receive, send))
-    raw_resp = b"".join(chunks).decode("utf-8", errors="replace")
-    try:
-        parsed: dict | str = json.loads(raw_resp) if raw_resp else {}
-    except json.JSONDecodeError:
-        parsed = raw_resp
-    return status_code, resp_headers, parsed
 
 
 def _login(email: str, password: str) -> dict:
@@ -488,7 +408,7 @@ def test_h02_late_webhook_on_cancelled_and_overdue_pending_triggers_refund(
             "POST",
             "/api/v1/webhooks/corpus-bank",
             body=raw1,
-            headers={"X-Corpus-Bank-Signature": _sign_bank_webhook(raw1)},
+            headers=make_bank_webhook_headers(raw1),
         )
         assert wh1_st == 200
         assert wh1_res["skipped_status"] == "cancelled"
@@ -552,7 +472,7 @@ def test_h02_late_webhook_on_cancelled_and_overdue_pending_triggers_refund(
             "POST",
             "/api/v1/webhooks/corpus-bank",
             body=raw2,
-            headers={"X-Corpus-Bank-Signature": _sign_bank_webhook(raw2)},
+            headers=make_bank_webhook_headers(raw2),
         )
         assert wh2_st == 200
         assert wh2_res["skipped_status"] == "expired"
@@ -618,7 +538,7 @@ def test_h02_late_webhook_on_cancelled_and_overdue_pending_triggers_refund(
             "POST",
             "/api/v1/webhooks/corpus-bank",
             body=raw3,
-            headers={"X-Corpus-Bank-Signature": _sign_bank_webhook(raw3)},
+            headers=make_bank_webhook_headers(raw3),
         )
         assert wh3_st == 409
 
@@ -789,7 +709,7 @@ def test_h04_bank_manual_paid_blocked_mark_paid_once_and_pos_emits_payment() -> 
                 "POST",
                 "/api/v1/webhooks/corpus-bank",
                 body=raw_paid,
-                headers={"X-Corpus-Bank-Signature": _sign_bank_webhook(raw_paid)},
+                headers=make_bank_webhook_headers(raw_paid),
             )[0]
             == 200
         )

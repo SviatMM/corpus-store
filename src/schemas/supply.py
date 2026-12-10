@@ -2,11 +2,13 @@
 
 from decimal import Decimal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class PurchaseOrderRequest(BaseModel):
     """Схема прийняття поставки від постачальника (Китай / Бангладеш) на Склад."""
+
+    model_config = ConfigDict(extra="forbid")
 
     supplier_id: int = Field(gt=0)
     variant_id: int = Field(gt=0)
@@ -31,6 +33,8 @@ class PurchaseOrderRequest(BaseModel):
 
 class StockTransferRequest(BaseModel):
     """Схема переміщення товару з Центрального складу у фізичний магазин."""
+
+    model_config = ConfigDict(extra="forbid")
 
     to_location_id: int = Field(gt=0)
     variant_id: int = Field(gt=0)

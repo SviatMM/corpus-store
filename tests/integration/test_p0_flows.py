@@ -1,94 +1,14 @@
 """Інтеграційні тести P0-фіксів: захист /pay, HMAC-вебхуки, State Machine і рефанди."""
 
-import asyncio
-import hashlib
-import hmac
 import json
+import time
 import uuid
-from urllib.parse import urlsplit
 
 import pytest
 
-from api import app
-from core.config import settings
+from conftest import asgi_request as _asgi_request
+from conftest import make_bank_webhook_headers
 from db.connection import get_connection
-
-
-def _sign_webhook(raw_body: bytes) -> str:
-    """Обчислити реальний HMAC-SHA256 підпис вебхуку банку."""
-    digest = hmac.new(
-        settings.bank_webhook_secret.encode("utf-8"),
-        raw_body,
-        hashlib.sha256,
-    ).hexdigest()
-    return f"sha256={digest}"
-
-
-def _asgi_request(
-    method: str,
-    path: str,
-    *,
-    body: dict | bytes | None = None,
-    headers: dict[str, str] | None = None,
-) -> tuple[int, dict[str, str], dict | str]:
-    """Виконати реальний ASGI-запит через FastAPI app."""
-    split = urlsplit(path)
-    if isinstance(body, bytes):
-        raw_body = body
-    elif body is not None:
-        raw_body = json.dumps(body).encode("utf-8")
-    else:
-        raw_body = b""
-
-    req_headers: list[tuple[bytes, bytes]] = [(b"host", b"testserver")]
-    if body is not None:
-        req_headers.append((b"content-type", b"application/json"))
-        req_headers.append((b"content-length", str(len(raw_body)).encode("ascii")))
-    for key, val in (headers or {}).items():
-        req_headers.append((key.lower().encode("latin-1"), val.encode("latin-1")))
-
-    scope = {
-        "type": "http",
-        "asgi": {"version": "3.0"},
-        "http_version": "1.1",
-        "method": method.upper(),
-        "scheme": "http",
-        "path": split.path,
-        "raw_path": split.path.encode("utf-8"),
-        "query_string": split.query.encode("utf-8"),
-        "headers": req_headers,
-        "client": ("127.0.0.1", 50000),
-        "server": ("testserver", 80),
-    }
-
-    sent = False
-    status_code = 500
-    resp_headers: dict[str, str] = {}
-    chunks: list[bytes] = []
-
-    async def receive() -> dict:
-        nonlocal sent
-        if not sent:
-            sent = True
-            return {"type": "http.request", "body": raw_body, "more_body": False}
-        return {"type": "http.disconnect"}
-
-    async def send(message: dict) -> None:
-        nonlocal status_code
-        if message["type"] == "http.response.start":
-            status_code = message["status"]
-            for k, v in message.get("headers", []):
-                resp_headers[k.decode("latin-1").lower()] = v.decode("latin-1")
-        elif message["type"] == "http.response.body":
-            chunks.append(message.get("body", b""))
-
-    asyncio.run(app(scope, receive, send))
-    raw_resp = b"".join(chunks).decode("utf-8")
-    try:
-        parsed: dict | str = json.loads(raw_resp) if raw_resp else {}
-    except json.JSONDecodeError:
-        parsed = raw_resp
-    return status_code, resp_headers, parsed
 
 
 def _login(email: str, password: str) -> dict:
@@ -265,7 +185,10 @@ def test_p0_webhook_settlement_bogus_bypass_block_and_packing_cancel_refund(
             "POST",
             "/api/v1/webhooks/corpus-bank",
             body=bad_payload,
-            headers={"X-Corpus-Bank-Signature": "sha256=" + "0" * 64},
+            headers={
+                "X-Corpus-Bank-Timestamp": str(int(time.time())),
+                "X-Corpus-Bank-Signature": "sha256=" + "0" * 64,
+            },
         )
         assert st == 401
 
@@ -278,12 +201,11 @@ def test_p0_webhook_settlement_bogus_bypass_block_and_packing_cancel_refund(
                 "amount": "1.00",
             }
         ).encode("utf-8")
-        sig_wrong = _sign_webhook(wrong_amt_payload)
         st, _, wrong_res = _asgi_request(
             "POST",
             "/api/v1/webhooks/corpus-bank",
             body=wrong_amt_payload,
-            headers={"X-Corpus-Bank-Signature": sig_wrong},
+            headers=make_bank_webhook_headers(wrong_amt_payload),
         )
         assert st == 400
         assert "Сума" in str(wrong_res.get("detail", ""))
@@ -298,13 +220,13 @@ def test_p0_webhook_settlement_bogus_bypass_block_and_packing_cancel_refund(
                 "reason": "Недостатньо коштів",
             }
         ).encode("utf-8")
-        sig_dec = _sign_webhook(declined_payload)
+        dec_headers = make_bank_webhook_headers(declined_payload)
         for _ in range(2):
             st, _, dec_res = _asgi_request(
                 "POST",
                 "/api/v1/webhooks/corpus-bank",
                 body=declined_payload,
-                headers={"X-Corpus-Bank-Signature": sig_dec},
+                headers=dec_headers,
             )
             assert st == 200, f"Declined webhook failed: {st} {dec_res}"
         with get_connection() as conn, conn.cursor() as cur:
@@ -329,22 +251,24 @@ def test_p0_webhook_settlement_bogus_bypass_block_and_packing_cancel_refund(
                 "amount": order_total,
             }
         ).encode("utf-8")
-        sig_paid = _sign_webhook(paid_payload)
+        paid_headers = make_bank_webhook_headers(paid_payload)
         st1, _, res1 = _asgi_request(
             "POST",
             "/api/v1/webhooks/corpus-bank",
             body=paid_payload,
-            headers={"X-Corpus-Bank-Signature": sig_paid},
+            headers=paid_headers,
         )
-        assert st1 == 200 and res1["ok"] is True
+        assert st1 == 200
+        assert res1["ok"] is True
 
         st2, _, res2 = _asgi_request(
             "POST",
             "/api/v1/webhooks/corpus-bank",
             body=paid_payload,
-            headers={"X-Corpus-Bank-Signature": sig_paid},
+            headers=paid_headers,
         )
-        assert st2 == 200 and res2.get("already_paid") is True
+        assert st2 == 200
+        assert res2.get("already_paid") is True
 
         stock_after_pay, reserved_after_pay = _get_stock(loc_id, var_id)
         assert stock_after_pay == stock_before - 1
@@ -357,7 +281,8 @@ def test_p0_webhook_settlement_bogus_bypass_block_and_packing_cancel_refund(
             body={"status": "packing", "mark_paid": False},
             headers=admin_headers,
         )
-        assert st == 200 and packed["order"]["status"] == "packing"
+        assert st == 200
+        assert packed["order"]["status"] == "packing"
 
         # 11. Клієнт скасовує замовлення в packing → REFUNDED + виклик банку!
         refund_calls: list[dict] = []

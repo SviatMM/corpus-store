@@ -16,6 +16,9 @@ from core.security import (
     decode_jwt_token,
     hash_password,
     hash_refresh_token,
+    is_jti_revoked,
+    needs_rehash,
+    revoke_jti,
     verify_password,
     verify_password_dummy,
 )
@@ -30,12 +33,15 @@ def authenticate_token(authorization: str | None) -> dict:
     if not authorization or not authorization.startswith("Bearer "):
         raise UnauthorizedError("Увійдіть у профіль для виконання цієї дії")
 
-    # 2. Перевіряємо підпис, структуру payload і термін дії JWT-токена
+    # 2. Перевіряємо підпис, структуру payload, термін дії та JTI-відкликання JWT
     token = authorization.removeprefix("Bearer ").strip()
     try:
         payload = decode_jwt_token(token)
     except ValueError as err:
         raise UnauthorizedError(str(err)) from err
+
+    if is_jti_revoked(payload.get("jti")):
+        raise UnauthorizedError("Токен доступу відкликано — увійдіть повторно")
 
     # 3. Завантажуємо активного користувача разом із прив'язаною локацією
     user = user_repo.find_user_by_id(payload["sub"])
@@ -74,6 +80,11 @@ def login_user(email: str, password: str) -> dict:
         raise UnauthorizedError("Невірний email або пароль")
 
     user_repo.reset_login_failures(user["id"])
+
+    # 3a. Прозоро оновлюємо legacy-хеш (100k) до PBKDF2 600k після успішного входу
+    if needs_rehash(user["password_hash"]):
+        upgraded_hash = hash_password(password, enforce_min_length=False)
+        user_repo.update_user_password_hash(user["id"], upgraded_hash)
 
     # 4. Зберігаємо новий Refresh-токен у БД, формуємо JWT і повертаємо профіль
     access_token = create_jwt_token(user["id"], user["email"], user["role"])
@@ -178,12 +189,40 @@ def get_current_profile(user: dict) -> dict:
     }
 
 
-def logout_user(refresh_token: str | None) -> dict:
-    """Відкликати Refresh-токен у таблиці refresh_tokens при виході."""
+def logout_user(
+    refresh_token: str | None,
+    authorization: str | None = None,
+) -> dict:
+    """Відкликати Refresh-токен у БД і JTI поточного access JWT при виході."""
+    # 1. Відкликаємо Refresh-токен у таблиці refresh_tokens (якщо передано)
     revoked = False
     if refresh_token:
         revoked = user_repo.revoke_refresh_token(hash_refresh_token(refresh_token))
-    return {"status": "logged_out", "refresh_revoked": revoked}
+
+    # 2. Якщо передано Bearer access JWT — негайно відкликаємо його JTI до exp
+    access_revoked = False
+    if authorization and authorization.startswith("Bearer "):
+        token = authorization.removeprefix("Bearer ").strip()
+        try:
+            payload = decode_jwt_token(token)
+            jti = payload.get("jti")
+            exp = payload.get("exp")
+            if (
+                isinstance(jti, str)
+                and jti
+                and isinstance(exp, (int, float))
+                and not isinstance(exp, bool)
+            ):
+                revoke_jti(jti, int(exp))
+                access_revoked = True
+        except ValueError:
+            pass
+
+    return {
+        "status": "logged_out",
+        "refresh_revoked": revoked,
+        "access_revoked": access_revoked,
+    }
 
 
 def list_addresses(user_id: int) -> dict:

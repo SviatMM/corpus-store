@@ -4,7 +4,7 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Literal
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 PromoDiscountType = Literal["percent", "fixed"]
 _MAX_MONEY = Decimal("100000000")
@@ -33,6 +33,8 @@ def _ensure_utc(dt: datetime) -> datetime:
 class PromoValidateRequest(BaseModel):
     """Запит на публічну перевірку промокоду проти PostgreSQL для суми кошика."""
 
+    model_config = ConfigDict(extra="forbid")
+
     code: str = Field(min_length=2, max_length=40)
     subtotal: Decimal = Field(
         ge=Decimal("0"),
@@ -58,6 +60,8 @@ class PromoValidateRequest(BaseModel):
 
 class PromoCreateRequest(BaseModel):
     """Схема створення нового промокоду адміністратором із лімітами використань."""
+
+    model_config = ConfigDict(extra="forbid")
 
     code: str = Field(min_length=2, max_length=40)
     discount_type: PromoDiscountType
@@ -102,6 +106,8 @@ class PromoCreateRequest(BaseModel):
 
 class PromoUpdateRequest(BaseModel):
     """Схема часткового оновлення активності, порогу, терміну й лімітів промокоду."""
+
+    model_config = ConfigDict(extra="forbid")
 
     is_active: bool | None = None
     min_order_total: Decimal | None = Field(

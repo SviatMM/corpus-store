@@ -752,6 +752,18 @@ CREATE TABLE IF NOT EXISTS outbox_events (
     published_at TIMESTAMPTZ
 );
 
+CREATE TABLE IF NOT EXISTS webhook_processed_events (
+    event_id TEXT PRIMARY KEY
+        CONSTRAINT chk_webhook_processed_event_id CHECK (
+            btrim(event_id) <> '' AND char_length(event_id) <= 200
+        ),
+    source_service TEXT NOT NULL
+        CONSTRAINT chk_webhook_processed_source CHECK (
+            btrim(source_service) <> '' AND char_length(source_service) <= 64
+        ),
+    processed_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
 -- ============================================================================
 -- НЕРУЙНІВНІ МІГРАЦІЇ ЖИВОЇ store_db (26 -> 29 табл., нові колонки, FK, chk_*)
 -- ============================================================================
@@ -930,3 +942,5 @@ CREATE INDEX IF NOT EXISTS idx_outbox_pending ON outbox_events (status, created_
 CREATE INDEX IF NOT EXISTS idx_outbox_pending_retry
     ON outbox_events (next_retry_at NULLS FIRST, created_at ASC)
     WHERE status = 'pending';
+CREATE INDEX IF NOT EXISTS idx_webhook_processed_at
+    ON webhook_processed_events (processed_at DESC);

@@ -1,0 +1,64 @@
+name: CORPUS STORE CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  quality-and-tests:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres_ci_password
+          POSTGRES_DB: store_db
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      DATABASE_URL: postgresql://postgres:postgres_ci_password@127.0.0.1:5432/store_db
+      APP_ENV: development
+      PYTHONPATH: src
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Set up Python 3.12
+        run: uv python install 3.12
+
+      - name: Install dependencies
+        run: uv sync --frozen
+
+      - name: Lint with ruff
+        run: uv run ruff check .
+
+      - name: Check formatting with ruff
+        run: uv run ruff format --check .
+
+      - name: Typecheck with mypy
+        run: uv run mypy src
+
+      - name: Check storefront JS syntax
+        run: node --check src/static/js/*.js
+
+      - name: Initialize PostgreSQL schema and seed dev fixtures
+        run: uv run python -c "from db.seed import init_db; init_db()"
+
+      - name: Run pytest with coverage
+        run: uv run pytest --cov=src --cov-report=term-missing -q

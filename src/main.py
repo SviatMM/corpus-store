@@ -1,5 +1,7 @@
 """CLI-перевірка чистих бізнес-правил кошика й доставки CORPUS TERRAE."""
 
+from decimal import Decimal
+
 from data.cart import cart_items
 from logic.cart import calculate_subtotal, change_quantity
 from logic.delivery import calculate_delivery_cost
@@ -13,9 +15,9 @@ def main():
     # 2. Виводимо кожну позицію кошика
     print("Кошик CORPUS TERRAE:")
     for item in cart_items:
-        name = item["name"]
-        price = item["price"]
-        quantity = item["quantity"]
+        name = str(item["name"])
+        price = Decimal(str(item["price"]))
+        quantity = int(str(item["quantity"]))
         line_total = price * quantity
         print(f"  {name}: {price} грн × {quantity} = {line_total} грн")
 

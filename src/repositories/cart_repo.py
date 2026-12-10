@@ -13,6 +13,7 @@ def load_user_cart(
     """Завантажити кошик із залишком на складі або в обраному просторі."""
     with get_connection() as conn, conn.cursor() as cur:
         # 1. Визначаємо цільову локацію перевірки залишків (склад або магазин)
+        target_loc_id: int | None
         if fulfillment_type == "pickup" and pickup_location_id:
             target_loc_id = pickup_location_id
         else:
@@ -24,7 +25,7 @@ def load_user_cart(
                 """
             )
             row_wh = cur.fetchone()
-            target_loc_id = row_wh["id"] if row_wh else None
+            target_loc_id = int(row_wh["id"]) if row_wh else None
 
         # 2. Завантажуємо позиції кошика разом із SKU, фото й залишком локації
         cur.execute(

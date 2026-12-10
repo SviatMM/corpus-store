@@ -12,16 +12,18 @@ router = APIRouter(prefix="/api/v1/webhooks", tags=["webhooks"])
 async def corpus_bank_webhook_route(
     request: Request,
     x_corpus_bank_signature: str = Header(default="", alias="X-Corpus-Bank-Signature"),
+    x_corpus_bank_timestamp: str = Header(default="", alias="X-Corpus-Bank-Timestamp"),
 ) -> dict:
-    """Прийняти підписаний HMAC-вебхук оплати від незалежного сервісу CORPUS BANK."""
-    # 1. Читаємо сирі байти тіла для криптографічної перевірки підпису
+    """Прийняти підписаний Timestamp-HMAC вебхук оплати від сервісу CORPUS BANK."""
+    # 1. Читаємо сирі байти тіла для криптографічної перевірки Timestamp-HMAC
     raw_body = await request.body()
 
-    # 2. Виносимо синхронну верифікацію HMAC і роботу з PostgreSQL у threadpool
+    # 2. Виносимо синхронну верифікацію підпису й роботу з PostgreSQL у threadpool
     return await run_in_threadpool(
         order_service.process_bank_webhook,
         raw_body,
         x_corpus_bank_signature,
+        x_corpus_bank_timestamp,
     )
 
 

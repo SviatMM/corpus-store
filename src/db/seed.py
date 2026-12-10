@@ -4,6 +4,7 @@ import os
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
+from typing import Any
 
 from core import config as app_config
 from core.security import hash_password
@@ -67,7 +68,7 @@ SEED_CATEGORIES = [
     ("accessories", "Аксесуари"),
 ]
 
-SEED_PRODUCTS = [
+SEED_PRODUCTS: list[dict[str, Any]] = [
     {
         "category_slug": "outerwear",
         "slug": "terroni-shell-anorak",
@@ -358,7 +359,9 @@ SEED_PROMO_CODES = [
     ("TERRAE1000", "fixed", Decimal("1000.00"), Decimal("15000.00")),
 ]
 
-SEED_STAFF_AND_DEMO_USERS = [
+SEED_STAFF_AND_DEMO_USERS: list[
+    tuple[str, str, str, str, str | None, str, str, str, str | None]
+] = [
     (
         "admin@corpusterrae.ua",
         "admin2026",
@@ -438,7 +441,7 @@ SEED_STAFF_AND_DEMO_USERS = [
     ),
 ]
 
-SEED_COLLECTIONS = [
+SEED_COLLECTIONS: list[dict[str, Any]] = [
     {
         "code": "LOT-004",
         "slug": "lot-004-sutura",
@@ -504,7 +507,7 @@ SEED_COLLECTIONS = [
     },
 ]
 
-SEED_DRAFT_PRODUCTS = [
+SEED_DRAFT_PRODUCTS: list[dict[str, Any]] = [
     {
         "category_slug": "outerwear",
         "slug": "obsidian-storm-poncho",
@@ -540,7 +543,7 @@ SEED_DRAFT_PRODUCTS = [
     },
 ]
 
-SEED_LOOKBOOKS = [
+SEED_LOOKBOOKS: list[dict[str, Any]] = [
     {
         "collection_slug": "lot-004-sutura",
         "code": "look-01",
@@ -1406,9 +1409,9 @@ def init_db() -> None:
                 phone,
                 role,
                 tier,
-                loc_code,
+                staff_loc_code,
             ) in SEED_STAFF_AND_DEMO_USERS:
-                loc_id = loc_ids.get(loc_code) if loc_code else None
+                loc_id = loc_ids.get(staff_loc_code) if staff_loc_code else None
                 full_name = f"{last_name} {first_name}".strip()
                 cur.execute("SELECT id FROM users WHERE LOWER(email) = %s", (email,))
                 existing_u = cur.fetchone()

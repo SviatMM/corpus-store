@@ -149,7 +149,7 @@ def test_promo_schemas_normalize_code_to_uppercase(
 ) -> None:
     """PromoCreateRequest і PromoValidateRequest очищують пробіли й піднімають код."""
     # 1. Arrange: беремо наївну дату без tzinfo для перевірки приведення до UTC
-    naive_future = datetime(2028, 12, 31, 23, 59, 0)
+    naive_future = datetime.fromisoformat("2028-12-31T23:59:00")
 
     # 2. Act: створюємо DTO для створення й валідації промокоду
     create_dto = PromoCreateRequest(

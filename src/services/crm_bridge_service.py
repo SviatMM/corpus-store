@@ -1,5 +1,6 @@
 """Сервіс-міст CORPUS TERRAE ↔ CORPUS CRM: Back-in-Stock, тікети, backfill, VIP."""
 
+import hashlib
 import json
 import logging
 
@@ -142,14 +143,24 @@ def process_crm_webhook(
     if not isinstance(raw_uid, int) or raw_uid <= 0:
         raise StoreError("У події customer.vip_upgraded некоректний external_user_id")
 
-    # 3. Ідемпотентно підвищуємо users.customer_tier = 'vip' у store_db
-    result = crm_outbox_repo.upgrade_user_to_vip(raw_uid)
-    if result is None:
-        raise NotFoundError(f"Користувача #{raw_uid} не знайдено у store_db")
+    # 3. Атомарно дедуплікуємо event_id у PostgreSQL та підвищуємо VIP-статус
+    raw_event_id = str(payload.get("event_id") or "").strip()
+    if not raw_event_id:
+        digest = hashlib.sha256(
+            timestamp_header.strip().encode("utf-8") + b"." + raw_body
+        ).hexdigest()[:40]
+        raw_event_id = f"crm-ts-{timestamp_header.strip()}-{digest}"
+
+    result = crm_outbox_repo.apply_vip_upgrade_webhook(
+        raw_uid,
+        event_id=raw_event_id,
+        source_service="corpus_crm",
+    )
 
     logger.info(
-        "Оброблено VIP-вебхук CORPUS CRM для user_id=%s (upgraded=%s)",
+        "Оброблено VIP-вебхук CORPUS CRM для user_id=%s (upgraded=%s, duplicate=%s)",
         raw_uid,
         result["upgraded"],
+        result["duplicate"],
     )
     return {"ok": True, "event_type": event_type, **result}

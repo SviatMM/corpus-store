@@ -1,34 +1,65 @@
-"""HTTP-клієнт і HMAC-SHA256 верифікатор для зовнішнього сервісу CORPUS BANK."""
+"""HTTP-клієнт і Timestamp-HMAC верифікатор для зовнішнього сервісу CORPUS BANK."""
 
 import hashlib
 import hmac
 import json
 import logging
+import time
 import urllib.error
 import urllib.request
 from decimal import Decimal
 
-from core.config import settings
+from core import config as app_config
 from core.exceptions import StoreError
 
 logger = logging.getLogger("corpus.bank_client")
+_BANK_WEBHOOK_MAX_AGE_SECONDS = 300
 
 
-def verify_bank_webhook_signature(raw_body: bytes, signature_header: str) -> bool:
-    """Перевірити HMAC-SHA256 підпис вебхука від CORPUS BANK у constant-time."""
-    # 1. Валідуємо формат заголовка sha256=<hex>
+def sign_bank_webhook_payload(
+    raw_body: bytes,
+    timestamp: str,
+    secret: str | None = None,
+) -> str:
+    """Сформувати Timestamp-bound HMAC-SHA256 підпис sha256=... для вебхука банку."""
+    # 1. Визначаємо секрет і прив'язуємо Unix timestamp до тіла запиту через крапку
+    key = app_config.settings.bank_webhook_secret if secret is None else secret
+    signed_input = f"{timestamp}.".encode() + raw_body
+    digest = hmac.new(
+        key.encode("utf-8"),
+        signed_input,
+        hashlib.sha256,
+    ).hexdigest()
+    return f"sha256={digest}"
+
+
+def verify_bank_webhook_signature(
+    raw_body: bytes,
+    signature_header: str,
+    timestamp: str | None = None,
+    *,
+    max_age_seconds: int = _BANK_WEBHOOK_MAX_AGE_SECONDS,
+    now_ts: int | None = None,
+    secret: str | None = None,
+) -> bool:
+    """Перевірити Timestamp-bound HMAC-SHA256 підпис вебхука CORPUS BANK (±300 с)."""
+    # 1. Валідуємо формат підпису sha256=<hex> та обов'язковий цілий Unix timestamp
     if not signature_header or not signature_header.startswith("sha256="):
         return False
+    if timestamp is None:
+        return False
+    ts_clean = str(timestamp).strip()
+    if not ts_clean or not (ts_clean.isascii() and ts_clean.isdigit()):
+        return False
+    ts_val = int(ts_clean)
 
-    # 2. Порівнюємо очікуваний і отриманий дайджест без витоку часу
-    expected = (
-        "sha256="
-        + hmac.new(
-            settings.bank_webhook_secret.encode("utf-8"),
-            raw_body,
-            hashlib.sha256,
-        ).hexdigest()
-    )
+    # 2. Перевіряємо вікно свіжості (±max_age_seconds) для захисту від Replay Attack
+    current_ts = int(time.time()) if now_ts is None else now_ts
+    if abs(current_ts - ts_val) > max_age_seconds:
+        return False
+
+    # 3. Порівнюємо очікуваний і отриманий дайджест у constant-time
+    expected = sign_bank_webhook_payload(raw_body, str(ts_val), secret=secret)
     return hmac.compare_digest(expected, signature_header.strip())
 
 
@@ -40,16 +71,16 @@ def _call_bank_api(
     timeout: int = 8,
 ) -> dict:
     """Виконати HTTP-запит до незалежного сервісу CORPUS BANK без системного проксі."""
-    # 1. Будуємо запит без системного проксі з опційним JSON-тілом для POST/PATCH
+    # 1. Будуємо запит без системного проксі з X-Merchant-Key і опційним JSON-тілом
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-    headers = {"X-Merchant-Key": settings.bank_merchant_key}
+    headers = {"X-Merchant-Key": app_config.settings.bank_merchant_key}
     raw: bytes | None = None
     if payload is not None:
         raw = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         headers["Content-Type"] = "application/json"
 
     req = urllib.request.Request(
-        f"{settings.bank_api_url}{path}",
+        f"{app_config.settings.bank_api_url}{path}",
         data=raw,
         method=method,
         headers=headers,
@@ -62,8 +93,11 @@ def _call_bank_api(
     except urllib.error.HTTPError as exc:
         body = exc.read().decode("utf-8", errors="replace")
         try:
-            detail = json.loads(body).get("detail", body)
-        except Exception:
+            parsed_err = json.loads(body)
+            detail = (
+                parsed_err.get("detail", body) if isinstance(parsed_err, dict) else body
+            )
+        except json.JSONDecodeError:
             detail = body
         raise StoreError(
             f"CORPUS BANK відхилив запит: {detail}",
@@ -78,8 +112,8 @@ def _call_bank_api(
 
 
 def fetch_bank_dashboard() -> dict:
-    """Отримати поточний дашборд інвойсів і ledger_checksum із CORPUS BANK."""
-    # 1. Запитуємо GET /api/v1/dashboard без системного проксі з таймаутом 5 с
+    """Отримати дашборд інвойсів і ledger_checksum із CORPUS BANK (X-Merchant-Key)."""
+    # 1. Запитуємо GET /api/v1/dashboard із заголовком X-Merchant-Key (таймаут 5 с)
     return _call_bank_api("GET", "/api/v1/dashboard", timeout=5)
 
 
@@ -101,7 +135,7 @@ def create_bank_invoice(
             "amount": str(Decimal(str(amount)).quantize(Decimal("0.01"))),
             "description": description,
             "customer_email": customer_email,
-            "return_url": settings.store_public_url,
+            "return_url": app_config.settings.store_public_url,
         },
     )
 

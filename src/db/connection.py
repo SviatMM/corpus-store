@@ -1,20 +1,41 @@
-"""Підключення до PostgreSQL 18, перевірка здоров'я, гроші й outbox_events."""
+"""Пул підключень PostgreSQL 18 (psycopg_pool + LifoQueue), гроші й outbox."""
 
+import atexit
 import json
 import logging
+import queue
+import threading
 import time
 import uuid
+from collections.abc import Iterator
+from contextlib import AbstractContextManager, contextmanager
 from decimal import Decimal
+from typing import Any
 
 import psycopg
+from psycopg.pq import TransactionStatus
 from psycopg.rows import dict_row
 
-from core.config import settings
+from core import config as app_config
+
+try:
+    from psycopg_pool import ConnectionPool as _PsycopgConnectionPool
+except ImportError:  # pragma: no cover - fallback для неперезібраних контейнерів
+    _PsycopgConnectionPool = None  # type: ignore[assignment,misc]
 
 sql_logger = logging.getLogger("corpus.sql")
 
+_DB_SESSION_OPTIONS = "-c lock_timeout=5000 -c statement_timeout=15000"
+_POOL_MIN_SIZE = 2
+_POOL_MAX_SIZE = 20
+_POOL_TIMEOUT_SECONDS = 15.0
 
-class TracingCursor(psycopg.Cursor):
+_POOL_LOCK = threading.Lock()
+_POOL: Any = None
+_POOL_KEY: tuple[str, bool] | None = None
+
+
+class TracingCursor(psycopg.Cursor[Any]):
     """Курсор psycopg із безпечним логуванням SQL і тривалості (без PII-параметрів)."""
 
     def execute(self, query, params=None, *, prepare=None, binary=False):
@@ -32,15 +53,173 @@ class TracingCursor(psycopg.Cursor):
         return result
 
 
-def get_connection():
-    """Відкрити з'єднання з PostgreSQL, яке повертає рядки як словники dict."""
-    if settings.log_sql:
-        return psycopg.connect(
-            settings.database_url,
-            row_factory=dict_row,
-            cursor_factory=TracingCursor,
+class _LifoConnectionPool:
+    """Потокобезпечний резервний пул з'єднань на queue.LifoQueue без psycopg_pool."""
+
+    def __init__(
+        self,
+        conninfo: str,
+        *,
+        kwargs: dict[str, Any],
+        max_size: int = _POOL_MAX_SIZE,
+        timeout: float = _POOL_TIMEOUT_SECONDS,
+    ) -> None:
+        """Ініціалізувати резервний пул з обмеженням max_size та таймаутом видачі."""
+        self._conninfo = conninfo
+        self._kwargs = dict(kwargs)
+        self._max_size = max_size
+        self._timeout = timeout
+        self._idle: queue.LifoQueue[psycopg.Connection[Any]] = queue.LifoQueue(
+            maxsize=max_size
         )
-    return psycopg.connect(settings.database_url, row_factory=dict_row)
+        self._slots = threading.BoundedSemaphore(max_size)
+        self._closed = False
+
+    def _open_connection(self) -> psycopg.Connection[Any]:
+        """Створити нове з'єднання psycopg із таймаутами сесії та dict_row."""
+        return psycopg.connect(self._conninfo, **self._kwargs)
+
+    @staticmethod
+    def _is_reusable(conn: psycopg.Connection[Any]) -> bool:
+        """Перевірити, чи придатне з'єднання для повторного повернення в пул."""
+        return (
+            not conn.closed
+            and not conn.broken
+            and conn.info.transaction_status == TransactionStatus.IDLE
+        )
+
+    @contextmanager
+    def connection(self) -> Iterator[psycopg.Connection[Any]]:
+        """Видати живе з'єднання, зафіксувати або відкотити транзакцію й повернути."""
+        # 1. Резервуємо слот пулу в межах max_size із захистом від виснаження
+        if self._closed:
+            raise RuntimeError("Пул підключень до PostgreSQL уже закрито")
+        acquired = self._slots.acquire(timeout=self._timeout)
+        if not acquired:
+            raise TimeoutError("Перевищено час очікування з'єднання з пулу PostgreSQL")
+
+        conn: psycopg.Connection[Any] | None = None
+        try:
+            # 2. Беремо здорове простоююче з'єднання з LifoQueue або відкриваємо нове
+            while True:
+                try:
+                    candidate = self._idle.get_nowait()
+                except queue.Empty:
+                    conn = self._open_connection()
+                    break
+                if self._is_reusable(candidate):
+                    conn = candidate
+                    break
+                if not candidate.closed:
+                    candidate.close()
+
+            # 3. Передаємо з'єднання викликачу та фіксуємо або відкочуємо TX
+            try:
+                yield conn
+                if (
+                    not conn.closed
+                    and conn.info.transaction_status == TransactionStatus.INTRANS
+                ):
+                    conn.commit()
+            except BaseException:
+                if not conn.closed:
+                    try:
+                        conn.rollback()
+                    except psycopg.Error:
+                        conn.close()
+                raise
+        finally:
+            # 4. Повертаємо здорове з'єднання в LifoQueue або закриваємо його
+            if conn is not None:
+                if not self._closed and self._is_reusable(conn):
+                    try:
+                        self._idle.put_nowait(conn)
+                    except queue.Full:
+                        conn.close()
+                elif not conn.closed:
+                    conn.close()
+            self._slots.release()
+
+    def close(self) -> None:
+        """Закрити всі простоюючі з'єднання в резервному пулі."""
+        self._closed = True
+        while True:
+            try:
+                conn = self._idle.get_nowait()
+            except queue.Empty:
+                break
+            if not conn.closed:
+                conn.close()
+
+
+def _build_conn_kwargs() -> dict[str, Any]:
+    """Сформувати параметри з'єднання psycopg із lock_timeout і statement_timeout."""
+    # 1. Завжди задаємо dict_row та жорсткі таймаути проти завислих блокувань
+    kwargs: dict[str, Any] = {
+        "row_factory": dict_row,
+        "options": _DB_SESSION_OPTIONS,
+    }
+    if app_config.settings.log_sql:
+        kwargs["cursor_factory"] = TracingCursor
+    return kwargs
+
+
+def _create_pool(conninfo: str, kwargs: dict[str, Any]) -> Any:
+    """Створити psycopg_pool.ConnectionPool або резервний _LifoConnectionPool."""
+    # 1. Використовуємо офіційний psycopg_pool, якщо він встановлений у середовищі
+    if _PsycopgConnectionPool is not None:
+        return _PsycopgConnectionPool(
+            conninfo=conninfo,
+            min_size=_POOL_MIN_SIZE,
+            max_size=_POOL_MAX_SIZE,
+            timeout=_POOL_TIMEOUT_SECONDS,
+            kwargs=kwargs,
+            open=True,
+        )
+
+    # 2. Fallback для локальних контейнерів, запущених через --no-build
+    return _LifoConnectionPool(
+        conninfo,
+        kwargs=kwargs,
+        max_size=_POOL_MAX_SIZE,
+        timeout=_POOL_TIMEOUT_SECONDS,
+    )
+
+
+def _get_pool() -> Any:
+    """Повернути singleton-пул підключень PostgreSQL із потокобезпечним створенням."""
+    global _POOL, _POOL_KEY
+    current_key = (app_config.settings.database_url, app_config.settings.log_sql)
+    if _POOL is not None and current_key == _POOL_KEY:
+        return _POOL
+
+    with _POOL_LOCK:
+        if _POOL is not None and current_key == _POOL_KEY:
+            return _POOL
+        if _POOL is not None:
+            _POOL.close()
+        _POOL = _create_pool(app_config.settings.database_url, _build_conn_kwargs())
+        _POOL_KEY = current_key
+        return _POOL
+
+
+def close_db_pool() -> None:
+    """Коректно закрити singleton-пул з'єднань PostgreSQL при зупинці застосунку."""
+    global _POOL, _POOL_KEY
+    with _POOL_LOCK:
+        pool = _POOL
+        _POOL = None
+        _POOL_KEY = None
+    if pool is not None:
+        pool.close()
+
+
+atexit.register(close_db_pool)
+
+
+def get_connection() -> AbstractContextManager[Any]:
+    """Отримати з'єднання з PostgreSQL із singleton-пулу (dict_row і таймаути)."""
+    return _get_pool().connection()
 
 
 def check_db_connection() -> bool:

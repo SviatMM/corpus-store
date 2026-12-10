@@ -2,7 +2,7 @@
 
 from typing import Literal
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from logic.auth import normalize_pib
 from schemas.auth import CarrierType
@@ -10,6 +10,8 @@ from schemas.auth import CarrierType
 
 class CheckoutRequest(BaseModel):
     """Схема оформлення замовлення: доставка/самовивіз, ref-коди, ПІБ і оплата."""
+
+    model_config = ConfigDict(extra="forbid")
 
     promo_code: str | None = Field(default=None, max_length=40)
     address_id: int | None = Field(default=None, gt=0)
@@ -90,6 +92,8 @@ class CheckoutRequest(BaseModel):
 
 class PayOrderRequest(BaseModel):
     """Параметри симуляції зовнішнього тестового банку (Shopify Bogus Gateway)."""
+
+    model_config = ConfigDict(extra="forbid")
 
     outcome: Literal["approve", "decline"] = "approve"
     test_scenario: str | None = Field(default=None, max_length=120)

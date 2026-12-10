@@ -1,78 +1,13 @@
 """Інтеграційні тести v0.6.0: фасети, wishlist, промокоди, повтор, аналітика і PIM."""
 
-import asyncio
-import json
 import uuid
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
-from urllib.parse import urlsplit
 
 import pytest
 
-from api import app
+from conftest import asgi_request as _asgi_request
 from db.connection import get_connection
-
-
-def _asgi_request(
-    method: str,
-    path: str,
-    *,
-    body: dict | None = None,
-    headers: dict[str, str] | None = None,
-) -> tuple[int, dict[str, str], dict | str]:
-    """Виконати реальний ASGI-запит через FastAPI app без зовнішнього клієнта."""
-    split = urlsplit(path)
-    raw_body = json.dumps(body).encode("utf-8") if body is not None else b""
-
-    req_headers: list[tuple[bytes, bytes]] = [(b"host", b"testserver")]
-    if body is not None:
-        req_headers.append((b"content-type", b"application/json"))
-        req_headers.append((b"content-length", str(len(raw_body)).encode("ascii")))
-    for key, val in (headers or {}).items():
-        req_headers.append((key.lower().encode("latin-1"), val.encode("latin-1")))
-
-    scope = {
-        "type": "http",
-        "asgi": {"version": "3.0"},
-        "http_version": "1.1",
-        "method": method.upper(),
-        "scheme": "http",
-        "path": split.path,
-        "raw_path": split.path.encode("utf-8"),
-        "query_string": split.query.encode("utf-8"),
-        "headers": req_headers,
-        "client": ("127.0.0.1", 50000),
-        "server": ("testserver", 80),
-    }
-
-    sent_body = False
-    status_code = 500
-    resp_headers: dict[str, str] = {}
-    chunks: list[bytes] = []
-
-    async def receive() -> dict:
-        nonlocal sent_body
-        if not sent_body:
-            sent_body = True
-            return {"type": "http.request", "body": raw_body, "more_body": False}
-        return {"type": "http.disconnect"}
-
-    async def send(message: dict) -> None:
-        nonlocal status_code
-        if message["type"] == "http.response.start":
-            status_code = message["status"]
-            for k, v in message.get("headers", []):
-                resp_headers[k.decode("latin-1").lower()] = v.decode("latin-1")
-        elif message["type"] == "http.response.body":
-            chunks.append(message.get("body", b""))
-
-    asyncio.run(app(scope, receive, send))
-    raw_resp = b"".join(chunks).decode("utf-8")
-    try:
-        parsed: dict | str = json.loads(raw_resp) if raw_resp else {}
-    except json.JSONDecodeError:
-        parsed = raw_resp
-    return status_code, resp_headers, parsed
 
 
 def _login(email: str, password: str) -> dict:
@@ -323,8 +258,10 @@ def test_wishlist_crud_idempotency_idor_and_draft_404() -> None:
         st_add2, _, add2 = _asgi_request(
             "POST", f"/api/v1/wishlist/{pub_product_id}", headers=cust_headers
         )
-        assert st_add1 == 200 and add1["saved"] is True
-        assert st_add2 == 200 and add2["saved"] is True
+        assert st_add1 == 200
+        assert add1["saved"] is True
+        assert st_add2 == 200
+        assert add2["saved"] is True
         assert add2["product_ids"].count(pub_product_id) == 1
 
         # 3. GET повертає картку збереженого товару
@@ -348,7 +285,8 @@ def test_wishlist_crud_idempotency_idor_and_draft_404() -> None:
         st_del, _, deleted = _asgi_request(
             "DELETE", f"/api/v1/wishlist/{pub_product_id}", headers=cust_headers
         )
-        assert st_del == 200 and deleted["saved"] is False
+        assert st_del == 200
+        assert deleted["saved"] is False
         assert pub_product_id not in deleted["product_ids"]
 
         st_after, _, wl_after = _asgi_request(

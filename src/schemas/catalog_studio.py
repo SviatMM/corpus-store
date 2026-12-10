@@ -5,7 +5,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 StudioStatus = Literal["draft", "in_review", "published", "archived"]
 MediaContentType = Literal["image/png", "image/jpeg", "image/webp"]
@@ -69,6 +69,8 @@ def _dedupe_positive_ids(ids: list[int] | None) -> list[int] | None:
 class StudioCollectionCreate(BaseModel):
     """Схема створення нової колекції у чернетці (status='draft')."""
 
+    model_config = ConfigDict(extra="forbid")
+
     code: str = Field(min_length=2, max_length=40)
     slug: str = Field(min_length=2, max_length=120)
     title: str = Field(min_length=2, max_length=200)
@@ -111,6 +113,8 @@ class StudioCollectionCreate(BaseModel):
 class StudioCollectionUpdate(BaseModel):
     """Схема оновлення метаданих, статусу й складу моделей колекції."""
 
+    model_config = ConfigDict(extra="forbid")
+
     title: str | None = Field(default=None, min_length=2, max_length=200)
     subtitle: str | None = Field(default=None, max_length=300)
     season: str | None = Field(default=None, max_length=40)
@@ -146,11 +150,15 @@ class StudioCollectionUpdate(BaseModel):
 class PublishCollectionRequest(BaseModel):
     """Схема публікації колекції адміністратором із переведенням чернеток у live."""
 
+    model_config = ConfigDict(extra="forbid")
+
     publish_products: bool = True
 
 
 class StudioVariantCreate(BaseModel):
     """Схема додавання SKU-варіанта (розмір, колір, вага в грамах, ціна в Decimal)."""
+
+    model_config = ConfigDict(extra="forbid")
 
     sku: str = Field(min_length=2, max_length=64)
     size: str = Field(min_length=1, max_length=40)
@@ -192,6 +200,8 @@ class StudioVariantCreate(BaseModel):
 
 class StudioProductCreate(BaseModel):
     """Схема створення нової моделі в чернетці з початковими SKU й фото."""
+
+    model_config = ConfigDict(extra="forbid")
 
     category_id: int = Field(gt=0)
     slug: str = Field(min_length=2, max_length=120)
@@ -251,6 +261,8 @@ class StudioProductCreate(BaseModel):
 class StudioProductUpdate(BaseModel):
     """Схема оновлення атрибутів, PIM-статусу й колекцій існуючої моделі."""
 
+    model_config = ConfigDict(extra="forbid")
+
     category_id: int | None = Field(default=None, gt=0)
     name: str | None = Field(default=None, min_length=2, max_length=200)
     description: str | None = Field(default=None, max_length=3000)
@@ -279,6 +291,8 @@ class StudioProductUpdate(BaseModel):
 class StudioImageCreate(BaseModel):
     """Схема прикріплення зображення до картки товару в Студії каталогу."""
 
+    model_config = ConfigDict(extra="forbid")
+
     url: str = Field(min_length=1, max_length=500)
     is_primary: bool = True
 
@@ -295,6 +309,8 @@ class StudioImageCreate(BaseModel):
 class MediaUploadRequest(BaseModel):
     """Схема завантаження PNG/JPEG/WebP зображення у base64 до Студії каталогу."""
 
+    model_config = ConfigDict(extra="forbid")
+
     filename: str = Field(min_length=1, max_length=255)
     content_type: MediaContentType
     data_base64: str = Field(min_length=1, max_length=10_000_000)
@@ -302,6 +318,8 @@ class MediaUploadRequest(BaseModel):
 
 class StudioVariantUpdate(BaseModel):
     """Схема оновлення параметрів існуючого SKU-варіанта (ціна, розмір, колір, вага)."""
+
+    model_config = ConfigDict(extra="forbid")
 
     size: str | None = Field(default=None, min_length=1, max_length=40)
     color: str | None = Field(default=None, min_length=1, max_length=80)
@@ -339,6 +357,8 @@ class StudioVariantUpdate(BaseModel):
 
 class StudioLookbookCreate(BaseModel):
     """Схема створення нового образу Lookbook із прив'язкою до колекції й моделей."""
+
+    model_config = ConfigDict(extra="forbid")
 
     collection_id: int = Field(gt=0)
     code: str = Field(min_length=2, max_length=40)
@@ -393,6 +413,8 @@ class StudioLookbookCreate(BaseModel):
 
 class StudioLookbookUpdate(BaseModel):
     """Схема часткового оновлення образу Lookbook та його M:N списку моделей."""
+
+    model_config = ConfigDict(extra="forbid")
 
     collection_id: int | None = Field(default=None, gt=0)
     code: str | None = Field(default=None, min_length=2, max_length=40)

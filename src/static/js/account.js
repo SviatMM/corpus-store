@@ -1174,8 +1174,8 @@ function buildAuthBlock() {
     attrs: {
       type: "password",
       value: "",
-      placeholder: "Мінімум 6 символів",
-      minlength: 6,
+      placeholder: mode === "login" ? "Введіть пароль" : "Мінімум 8 символів",
+      minlength: mode === "login" ? 1 : 8,
       autocomplete: mode === "login" ? "current-password" : "new-password",
       required: true,
     },
@@ -1242,8 +1242,14 @@ function buildAuthBlock() {
           const cleanEmail = emailInput.value.trim();
           const pass = passwordInput.value;
 
-          if (pass.length < 6) {
-            authDraft.error = "Пароль повинен містити щонайменше 6 символів.";
+          if (mode === "register" && pass.length < 8) {
+            authDraft.error = "Пароль повинен містити щонайменше 8 символів.";
+            errorSlot.textContent = authDraft.error;
+            errorSlot.hidden = false;
+            return;
+          }
+          if (mode === "login" && !pass) {
+            authDraft.error = "Введіть пароль.";
             errorSlot.textContent = authDraft.error;
             errorSlot.hidden = false;
             return;

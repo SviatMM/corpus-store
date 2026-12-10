@@ -2,6 +2,7 @@
 
 import hashlib
 import hmac
+import time
 from decimal import Decimal
 
 import pytest
@@ -21,9 +22,10 @@ from schemas.supply import PurchaseOrderRequest
 from services.bank_client import verify_bank_webhook_signature
 
 
-def _sign_hmac_sha256(payload: bytes, secret: str) -> str:
-    """Сформувати еталонний HMAC-SHA256 заголовок sha256=... для тесту контракту."""
-    digest = hmac.new(secret.encode("utf-8"), payload, hashlib.sha256).hexdigest()
+def _sign_hmac_sha256(payload: bytes, timestamp: str, secret: str) -> str:
+    """Сформувати еталонний Timestamp-HMAC заголовок sha256=... для тесту контракту."""
+    signed = f"{timestamp}.".encode() + payload
+    digest = hmac.new(secret.encode("utf-8"), signed, hashlib.sha256).hexdigest()
     return f"sha256={digest}"
 
 
@@ -41,14 +43,63 @@ def _sign_hmac_sha256(payload: bytes, secret: str) -> str:
     ],
 )
 def test_verify_bank_webhook_signature_matrix(header_builder, expected: bool) -> None:
-    """Перевірка HMAC-SHA256 вебхуку приймає коректний підпис і блокує підробки."""
-    # 1. Генеруємо еталонний HMAC-підпис за контрактом CORPUS BANK
+    """Перевірка Timestamp-HMAC вебхуку приймає валідний підпис і блокує підробки."""
+    # 1. Генеруємо еталонний Timestamp-HMAC підпис за контрактом CORPUS BANK
+    now_ts = int(time.time())
+    ts_str = str(now_ts)
     payload = b'{"event":"invoice.paid","order_id":42,"amount":"14800.00"}'
-    valid_sig = _sign_hmac_sha256(payload, store_settings.bank_webhook_secret)
+    valid_sig = _sign_hmac_sha256(payload, ts_str, store_settings.bank_webhook_secret)
 
     # 2. Перевіряємо через store bank_client
     provided = header_builder(valid_sig)
-    assert verify_bank_webhook_signature(payload, provided) is expected
+    assert (
+        verify_bank_webhook_signature(
+            payload, provided, timestamp=ts_str, now_ts=now_ts
+        )
+        is expected
+    )
+
+
+@pytest.mark.parametrize(
+    ("skew_seconds", "tampered_ts", "expected"),
+    [
+        (0, None, True),
+        (299, None, True),
+        (-299, None, True),
+        (301, None, False),
+        (-301, None, False),
+        (0, "", False),
+        (0, "not-a-timestamp", False),
+        (0, "tamper", False),
+    ],
+)
+def test_verify_bank_webhook_rejects_missing_expired_and_tampered_timestamp(
+    skew_seconds: int,
+    tampered_ts: str | None,
+    expected: bool,
+) -> None:
+    """Верифікатор вебхуку банку блокує відсутній, прострочений і підмінений ts."""
+    # 1. Підписуємо тіло з міткою часу now_ts + skew_seconds
+    now_ts = int(time.time())
+    signed_ts = str(now_ts + skew_seconds)
+    payload = b'{"event_type":"invoice.paid","external_order_id":"42"}'
+    sig = _sign_hmac_sha256(payload, signed_ts, store_settings.bank_webhook_secret)
+
+    # 2. Підставляємо заголовок timestamp (валідний, відсутній або підмінений)
+    if tampered_ts == "tamper":
+        provided_ts: str | None = str(now_ts + skew_seconds + 1)
+    elif tampered_ts is not None:
+        provided_ts = tampered_ts
+    else:
+        provided_ts = signed_ts
+
+    assert (
+        verify_bank_webhook_signature(
+            payload, sig, timestamp=provided_ts, now_ts=now_ts
+        )
+        is expected
+    )
+    assert verify_bank_webhook_signature(payload, sig, timestamp=None) is False
 
 
 @pytest.mark.parametrize(

@@ -5,9 +5,11 @@ import logging
 import ssl
 import threading
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
+from typing import Any
 
 from core.config import settings
 
@@ -37,7 +39,7 @@ def _build_direct_opener() -> urllib.request.OpenerDirector:
 
 _DIRECT_OPENER = _build_direct_opener()
 
-FALLBACK_CITIES = [
+FALLBACK_CITIES: list[dict[str, Any]] = [
     {
         "ref": "e718a680-4b33-11e4-ab6d-005056801329",
         "delivery_city_ref": "8d5a980d-391c-11dd-90d9-001a92567626",
@@ -173,14 +175,23 @@ def search_cities(query: str) -> dict:
             )
         _cache_set(cache_key, cities)
         return {"cities": cities, "source": "novaposhta_live"}
-    except Exception as err:
+    except (
+        urllib.error.URLError,
+        TimeoutError,
+        OSError,
+        json.JSONDecodeError,
+        ValueError,
+        KeyError,
+        IndexError,
+        RuntimeError,
+    ) as err:
         # 3. У разі збою мережі логуємо попередження й повертаємо локальний fallback
         logger.warning("Помилка пошуку міст Nova Poshta (%s): %s", clean, err)
         needle = clean.lower()
         fallback = [
             c
             for c in FALLBACK_CITIES
-            if needle in c["name"].lower() or needle in c["label"].lower()
+            if needle in str(c["name"]).lower() or needle in str(c["label"]).lower()
         ]
         return {"cities": fallback, "source": "fallback"}
 
@@ -263,7 +274,14 @@ def search_warehouses(
             offices = _search_osm_offices(carrier, clean_city, clean_q)
             _cache_set(cache_key, offices)
             return {"warehouses": offices, "source": "osm_live"}
-        except Exception as err:
+        except (
+            urllib.error.URLError,
+            TimeoutError,
+            OSError,
+            json.JSONDecodeError,
+            ValueError,
+            RuntimeError,
+        ) as err:
             logger.warning(
                 "Помилка пошуку відділень %s (%s): %s", carrier, clean_city, err
             )
@@ -298,7 +316,15 @@ def search_warehouses(
             )
         _cache_set(cache_key, warehouses)
         return {"warehouses": warehouses, "source": "novaposhta_live"}
-    except Exception as err:
+    except (
+        urllib.error.URLError,
+        TimeoutError,
+        OSError,
+        json.JSONDecodeError,
+        ValueError,
+        KeyError,
+        RuntimeError,
+    ) as err:
         logger.warning(
             "Помилка пошуку відділень Nova Poshta (%s/%s): %s",
             clean_city,
@@ -358,7 +384,16 @@ def search_streets(
             )
         _cache_set(cache_key, streets)
         return {"streets": streets, "source": "novaposhta_live"}
-    except Exception as err:
+    except (
+        urllib.error.URLError,
+        TimeoutError,
+        OSError,
+        json.JSONDecodeError,
+        ValueError,
+        KeyError,
+        IndexError,
+        RuntimeError,
+    ) as err:
         # 3. У разі збою мережі повертаємо порожній fallback без кешування
         logger.warning("Помилка пошуку вулиць Nova Poshta (%s): %s", clean_q, err)
         return {"streets": [], "source": "fallback"}

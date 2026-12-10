@@ -158,6 +158,7 @@ export const api = {
   logout(refreshToken) {
     return request("/api/v1/auth/logout", {
       method: "POST",
+      auth: Boolean(state.accessToken),
       body: { refresh_token: refreshToken || null },
     });
   },

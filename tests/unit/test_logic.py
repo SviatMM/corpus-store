@@ -268,10 +268,11 @@ def test_validate_stock_transfer_rules():
 
 
 def test_password_hashing_and_verification():
-    """Перевірити PBKDF2-хеш із випадковою сіллю, перевірку пароля й ліміти 6..128."""
+    """Перевірити PBKDF2-600k хеш із сіллю, перевірку пароля й ліміти 8..128."""
     hash_1 = hash_password("corpus2026")
     hash_2 = hash_password("corpus2026")
 
+    assert hash_1.startswith("pbkdf2_sha256$600000$")
     assert hash_1 != hash_2
     assert verify_password("corpus2026", hash_1) is True
     assert verify_password("wrong-pass", hash_1) is False
@@ -279,8 +280,8 @@ def test_password_hashing_and_verification():
     assert verify_password("x" * 129, hash_1) is False
     assert verify_password_dummy("any-password") is False
 
-    with pytest.raises(ValueError, match="щонайменше 6"):
-        hash_password("12345")
+    with pytest.raises(ValueError, match="щонайменше 8"):
+        hash_password("1234567")
 
     with pytest.raises(ValueError, match="128"):
         hash_password("x" * 129)
@@ -296,7 +297,8 @@ def test_jwt_sign_decode_and_tamper_rejection():
     assert payload["role"] == "customer"
     assert payload["type"] == "access"
     assert isinstance(payload["iat"], int)
-    assert isinstance(payload["jti"], str) and len(payload["jti"]) >= 16
+    assert isinstance(payload["jti"], str)
+    assert len(payload["jti"]) >= 16
 
     header, body, sig = token.split(".")
     tampered_sig = f"{header}.{body}.{'A' * len(sig)}"
@@ -355,7 +357,7 @@ def test_jwt_payload_structure_guards():
         {"sub": 1, "exp": "never"},
         {"sub": 1, "exp": 9_999_999_999, "type": "refresh"},
     ):
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="токен|тип|формат"):
             decode_jwt_token(_sign_raw(bad_payload))
 
 
@@ -482,7 +484,8 @@ def test_studio_media_decoder_verifies_magic_bytes_and_size():
             + base64.b64encode(jpeg_raw).decode("ascii"),
         )
     )
-    assert raw_j == jpeg_raw and ext_j == "jpg"
+    assert raw_j == jpeg_raw
+    assert ext_j == "jpg"
 
     raw_w, ext_w = decode_and_validate_media(
         MediaUploadRequest(
@@ -491,7 +494,8 @@ def test_studio_media_decoder_verifies_magic_bytes_and_size():
             data_base64=base64.b64encode(webp_raw).decode("ascii"),
         )
     )
-    assert raw_w == webp_raw and ext_w == "webp"
+    assert raw_w == webp_raw
+    assert ext_w == "webp"
 
     with pytest.raises(StoreError, match="мінімум 100"):
         decode_and_validate_media(

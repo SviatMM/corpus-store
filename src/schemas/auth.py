@@ -2,7 +2,7 @@
 
 from typing import Literal
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from logic.auth import normalize_pib, validate_email_format
 
@@ -19,6 +19,8 @@ CarrierType = Literal[
 class LoginRequest(BaseModel):
     """Схема входу користувача: email і пароль з обмеженням довжини."""
 
+    model_config = ConfigDict(extra="forbid")
+
     email: str = Field(min_length=3, max_length=254)
     password: str = Field(min_length=1, max_length=128)
 
@@ -26,8 +28,10 @@ class LoginRequest(BaseModel):
 class RegisterRequest(BaseModel):
     """Схема реєстрації нового покупця з роздільним ПІБ і перевіркою email."""
 
+    model_config = ConfigDict(extra="forbid")
+
     email: str = Field(min_length=5, max_length=254)
-    password: str = Field(min_length=6, max_length=128)
+    password: str = Field(min_length=8, max_length=128)
     last_name: str | None = Field(default=None, max_length=80)
     first_name: str | None = Field(default=None, max_length=80)
     middle_name: str | None = Field(default=None, max_length=80)
@@ -64,19 +68,25 @@ class RegisterRequest(BaseModel):
 
 
 class RefreshRequest(BaseModel):
-    """Схема оновлення сесії: ротація Refresh-токена у refresh_tokens."""
+    """Схема оновлення сесії: ротація Refresh-токена з JSON-тіла або HttpOnly cookie."""
 
-    refresh_token: str = Field(min_length=16, max_length=256)
+    model_config = ConfigDict(extra="forbid")
+
+    refresh_token: str | None = Field(default=None, min_length=16, max_length=256)
 
 
 class LogoutRequest(BaseModel):
     """Схема виходу: відкликання Refresh-токена у таблиці refresh_tokens."""
+
+    model_config = ConfigDict(extra="forbid")
 
     refresh_token: str | None = Field(default=None, max_length=256)
 
 
 class AddressRequest(BaseModel):
     """Схема збереженої адреси доставки з ref-кодами НП та роздільним ПІБ."""
+
+    model_config = ConfigDict(extra="forbid")
 
     carrier: CarrierType = "NovaPoshta"
     city: str = Field(min_length=2, max_length=200)

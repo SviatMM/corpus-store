@@ -2,11 +2,13 @@
 
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class CartItemRequest(BaseModel):
     """Схема додавання або зміни кількості SKU-варіанту в кошику (0 = видалити)."""
+
+    model_config = ConfigDict(extra="forbid")
 
     variant_id: int = Field(gt=0)
     quantity: int = Field(ge=0, le=50)

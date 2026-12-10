@@ -1,8 +1,13 @@
 """Репозиторій інтеграції з CORPUS CRM: Outbox Relay, Backfill, IDOR і VIP."""
 
+import threading
+import time
 from collections.abc import Callable
 from decimal import ROUND_HALF_UP, Decimal
 
+import psycopg
+
+from core.exceptions import NotFoundError
 from db.connection import get_connection
 
 # Суворий білий список подій для CRM Outbox Relay.
@@ -24,6 +29,10 @@ CRM_RELAY_EVENT_TYPES: tuple[str, ...] = (
 )
 
 _TWO_DP = Decimal("0.01")
+_FALLBACK_WEBHOOK_LOCK = threading.Lock()
+_FALLBACK_WEBHOOK_EVENTS: dict[str, float] = {}
+_FALLBACK_WEBHOOK_TTL_SECONDS = 600.0
+_FALLBACK_WEBHOOK_MAX = 10_000
 
 
 def _batch_enrich_outbox_events(cur, rows: list[dict]) -> list[dict]:
@@ -381,3 +390,105 @@ def upgrade_user_to_vip(user_id: int) -> dict | None:
             "customer_tier": "vip",
             "upgraded": not was_vip,
         }
+
+
+def _claim_fallback_webhook_event(event_id: str) -> bool:
+    """Резервна in-memory дедуплікація без таблиці webhook_processed_events."""
+    now = time.monotonic()
+    with _FALLBACK_WEBHOOK_LOCK:
+        expired = [
+            key
+            for key, expires_at in _FALLBACK_WEBHOOK_EVENTS.items()
+            if expires_at <= now
+        ]
+        for key in expired:
+            _FALLBACK_WEBHOOK_EVENTS.pop(key, None)
+        if event_id in _FALLBACK_WEBHOOK_EVENTS:
+            return False
+        if len(_FALLBACK_WEBHOOK_EVENTS) >= _FALLBACK_WEBHOOK_MAX:
+            oldest = next(iter(_FALLBACK_WEBHOOK_EVENTS))
+            _FALLBACK_WEBHOOK_EVENTS.pop(oldest, None)
+        _FALLBACK_WEBHOOK_EVENTS[event_id] = now + _FALLBACK_WEBHOOK_TTL_SECONDS
+        return True
+
+
+def apply_vip_upgrade_webhook(
+    user_id: int,
+    *,
+    event_id: str,
+    source_service: str = "corpus_crm",
+) -> dict:
+    """Атомарно дедуплікувати event_id CRM-вебхука і підвищити VIP у store_db."""
+    clean_event_id = event_id.strip()[:200]
+    try:
+        with get_connection() as conn, conn.transaction(), conn.cursor() as cur:
+            # 1. Атомарно реєструємо event_id у webhook_processed_events (ON CONFLICT)
+            cur.execute(
+                """
+                INSERT INTO webhook_processed_events (event_id, source_service)
+                VALUES (%s, %s)
+                ON CONFLICT (event_id) DO NOTHING
+                RETURNING event_id
+                """,
+                (clean_event_id, source_service),
+            )
+            if cur.fetchone() is None:
+                cur.execute(
+                    "SELECT id, email, customer_tier FROM users WHERE id = %s",
+                    (user_id,),
+                )
+                existing = cur.fetchone()
+                return {
+                    "user_id": user_id,
+                    "email": existing["email"] if existing else None,
+                    "customer_tier": existing["customer_tier"] if existing else None,
+                    "upgraded": False,
+                    "duplicate": True,
+                    "event_id": clean_event_id,
+                }
+
+            # 2. Підвищуємо customer_tier у тій самій транзакції (при 404 — відкат обох)
+            cur.execute(
+                """
+                SELECT id, email, customer_tier
+                FROM users
+                WHERE id = %s
+                FOR UPDATE
+                """,
+                (user_id,),
+            )
+            row = cur.fetchone()
+            if row is None:
+                raise NotFoundError(f"Користувача #{user_id} не знайдено у store_db")
+
+            was_vip = row["customer_tier"] == "vip"
+            if not was_vip:
+                cur.execute(
+                    "UPDATE users SET customer_tier = 'vip' WHERE id = %s",
+                    (user_id,),
+                )
+            return {
+                "user_id": int(row["id"]),
+                "email": row["email"],
+                "customer_tier": "vip",
+                "upgraded": not was_vip,
+                "duplicate": False,
+                "event_id": clean_event_id,
+            }
+    except psycopg.errors.UndefinedTable:
+        # 3. Fallback для контейнерів із SKIP_STARTUP_DDL=1 до запуску міграції БД
+        if not _claim_fallback_webhook_event(clean_event_id):
+            return {
+                "user_id": user_id,
+                "email": None,
+                "customer_tier": None,
+                "upgraded": False,
+                "duplicate": True,
+                "event_id": clean_event_id,
+            }
+        upgraded = upgrade_user_to_vip(user_id)
+        if upgraded is None:
+            raise NotFoundError(
+                f"Користувача #{user_id} не знайдено у store_db"
+            ) from None
+        return {**upgraded, "duplicate": False, "event_id": clean_event_id}

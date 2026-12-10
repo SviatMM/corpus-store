@@ -2,7 +2,7 @@
 
 from typing import Literal
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from logic.auth import normalize_pib
 from schemas.auth import CarrierType
@@ -11,12 +11,16 @@ from schemas.auth import CarrierType
 class PosOrderItem(BaseModel):
     """Одна позиція SKU в POS- або телефонному замовленні менеджера."""
 
+    model_config = ConfigDict(extra="forbid")
+
     variant_id: int = Field(gt=0)
     quantity: int = Field(ge=1, le=50)
 
 
 class PosOrderRequest(BaseModel):
     """Схема створення POS- або телефонного замовлення від імені клієнта."""
+
+    model_config = ConfigDict(extra="forbid")
 
     customer_id: int | None = Field(default=None, gt=0)
     customer_email: str | None = Field(default=None, max_length=254)
@@ -74,12 +78,16 @@ class PosOrderRequest(BaseModel):
 class OrderStatusUpdateRequest(BaseModel):
     """Схема зміни статусу виконання замовлення менеджером або адміном."""
 
+    model_config = ConfigDict(extra="forbid")
+
     status: Literal["packing", "shipped", "delivered", "cancelled"]
     mark_paid: bool = False
 
 
 class AdminUserUpdateRequest(BaseModel):
     """Схема оновлення ролі, закріпленого простору, VIP-статусу й активності."""
+
+    model_config = ConfigDict(extra="forbid")
 
     role: Literal["customer", "manager", "merchandiser", "admin"] | None = None
     location_id: int | None = Field(default=None, gt=0)
