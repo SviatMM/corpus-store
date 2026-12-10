@@ -21,6 +21,7 @@ def accept_purchase_order(
     unit_cost_usd: Decimal | float,
     *,
     created_by_user_id: int | None = None,
+    actor_role: str | None = None,
 ) -> dict:
     """Перевірити вартість партії та оприбуткувати поставку на Центральний склад."""
     # 1. Перевіряємо параметри закупівлі й рахуємо собівартість у USD
@@ -36,6 +37,7 @@ def accept_purchase_order(
         quantity,
         unit_cost_usd,
         created_by_user_id=created_by_user_id,
+        actor_role=actor_role,
     )
     return {
         "purchase_order": result,
@@ -63,11 +65,13 @@ def move_stock_to_store(
 
     # 2. Проводимо атомарне переміщення Склад -> Магазин
     actor_id = actor["id"] if actor else None
+    actor_role = actor.get("role") if actor else None
     result = supply_repo.transfer_stock_to_store(
         to_location_id,
         variant_id,
         quantity,
         created_by_user_id=actor_id,
+        actor_role=actor_role,
     )
 
     # 3. Повертаємо накладну переміщення і свіжий огляд постачання

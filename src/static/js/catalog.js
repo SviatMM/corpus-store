@@ -137,6 +137,7 @@ function buildProductCard(product) {
       src: resolveProductImage(product),
       alt: product.name,
       loading: "lazy",
+      decoding: "async",
     },
   });
   img.addEventListener("error", () => {
@@ -664,6 +665,7 @@ export function renderProductModal(productId, preferredVariantId = null, { fresh
     attrs: {
       src: activeModalImageUrl,
       alt: product.name,
+      decoding: "async",
     },
   });
 
@@ -691,7 +693,12 @@ export function renderProductModal(productId, preferredVariantId = null, { fresh
         [
           el("img", {
             className: "pdp-thumb__img",
-            attrs: { src: url, alt: `${product.name} — ракурс ${idx + 1}` },
+            attrs: {
+              src: url,
+              alt: `${product.name} — ракурс ${idx + 1}`,
+              loading: "lazy",
+              decoding: "async",
+            },
           }),
         ],
       );
@@ -903,7 +910,12 @@ export function renderProductModal(productId, preferredVariantId = null, { fresh
             const thumb = isValidImageUrl(lb.image_url)
               ? el("img", {
                   className: "pdp-lookbook-chip__img",
-                  attrs: { src: lb.image_url, alt: lb.title || lb.code },
+                  attrs: {
+                    src: lb.image_url,
+                    alt: lb.title || lb.code,
+                    loading: "lazy",
+                    decoding: "async",
+                  },
                 })
               : null;
             return el(

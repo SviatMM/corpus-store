@@ -15,18 +15,27 @@ def list_promos() -> dict:
     return {"promos": promo_repo.list_promos()}
 
 
-def create_promo(req: PromoCreateRequest) -> dict:
+def create_promo(
+    req: PromoCreateRequest,
+    *,
+    actor: dict | None = None,
+) -> dict:
     """Створити новий промокод і повернути його картку для адмін-панелі."""
-    promo = promo_repo.create_promo(req)
+    promo = promo_repo.create_promo(req, actor=actor)
     return {
         "promo": promo,
         "message": f"Промокод «{promo['code']}» створено.",
     }
 
 
-def update_promo(promo_id: int, req: PromoUpdateRequest) -> dict:
+def update_promo(
+    promo_id: int,
+    req: PromoUpdateRequest,
+    *,
+    actor: dict | None = None,
+) -> dict:
     """Оновити активність, поріг, термін або ліміти існуючого промокоду."""
-    promo = promo_repo.update_promo(promo_id, req)
+    promo = promo_repo.update_promo(promo_id, req, actor=actor)
     return {
         "promo": promo,
         "message": f"Промокод «{promo['code']}» оновлено.",

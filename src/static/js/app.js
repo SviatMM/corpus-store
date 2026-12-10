@@ -758,13 +758,21 @@ async function bootstrap() {
   bindGlobalEvents();
   updateHeaderScrollState();
 
-  const [, locRes, catRes] = await Promise.all([
+  const [, cfgRes, locRes, catRes] = await Promise.all([
     validateExistingSession(),
+    api.getPublicConfig().catch(() => null),
     api.getLocations().catch(() => ({ locations: [] })),
     api.getCategories().catch(() => ({ categories: [] })),
     fetchCatalog("Усі", { collection: "Усі", forceAll: true }),
   ]);
 
+  if (cfgRes && typeof cfgRes === "object") {
+    state.publicConfig = {
+      bankPublicUrl: cfgRes.bank_public_url || "",
+      crmPublicUrl: cfgRes.crm_public_url || "",
+      storePublicUrl: cfgRes.store_public_url || "",
+    };
+  }
   state.locations = locRes.locations || [];
   state.categories = catRes.categories || [];
   renderCategoryTabs();

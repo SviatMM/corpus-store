@@ -3,12 +3,17 @@
 from fastapi import APIRouter, Header, Request
 from starlette.concurrency import run_in_threadpool
 
+from schemas.responses import BankWebhookResponse, CrmWebhookResponse
 from services import crm_bridge_service, order_service
 
 router = APIRouter(prefix="/api/v1/webhooks", tags=["webhooks"])
 
 
-@router.post("/corpus-bank")
+@router.post(
+    "/corpus-bank",
+    response_model=BankWebhookResponse,
+    response_model_exclude_unset=True,
+)
 async def corpus_bank_webhook_route(
     request: Request,
     x_corpus_bank_signature: str = Header(default="", alias="X-Corpus-Bank-Signature"),
@@ -27,7 +32,11 @@ async def corpus_bank_webhook_route(
     )
 
 
-@router.post("/corpus-crm")
+@router.post(
+    "/corpus-crm",
+    response_model=CrmWebhookResponse,
+    response_model_exclude_unset=True,
+)
 async def corpus_crm_webhook_route(
     request: Request,
     x_corpus_crm_timestamp: str = Header(default="", alias="X-Corpus-Crm-Timestamp"),

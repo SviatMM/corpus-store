@@ -6,6 +6,7 @@ import psycopg
 
 from core.exceptions import ConflictError, ForbiddenError, NotFoundError, StoreError
 from db.connection import get_connection, money_float, write_outbox
+from repositories.audit_repo import record_audit_log
 from schemas.catalog_studio import (
     StudioCollectionCreate,
     StudioCollectionUpdate,
@@ -380,6 +381,16 @@ def create_collection(actor: dict, req: StudioCollectionCreate) -> dict:
                 ),
             )
             col_id = cur.fetchone()["id"]
+            record_audit_log(
+                cur,
+                actor_user_id=actor["id"],
+                actor_role=actor.get("role"),
+                action="collection.create",
+                entity_type="collection",
+                entity_id=col_id,
+                before_state=None,
+                after_state={"code": req.code, "slug": req.slug, "status": "draft"},
+            )
 
             # 2. Повертаємо повну картку щойно створеної колекції
             return _load_collection_by_id(cur, col_id)
@@ -507,7 +518,24 @@ def update_collection(
                     (collection_id, pid, idx, featured_by_pid.get(pid, False)),
                 )
 
-        # 5. Повертаємо свіжу картку оновленої колекції
+        # 5. Фіксуємо мутацію колекції в audit_logs і повертаємо свіжу картку
+        col_action = (
+            "collection.publish"
+            if new_status == "published" and existing["status"] != "published"
+            else "collection.archive"
+            if new_status == "archived" and existing["status"] != "archived"
+            else "collection.update"
+        )
+        record_audit_log(
+            cur,
+            actor_user_id=actor["id"],
+            actor_role=actor.get("role"),
+            action=col_action,
+            entity_type="collection",
+            entity_id=collection_id,
+            before_state={"title": existing["title"], "status": existing["status"]},
+            after_state={"title": new_title, "status": new_status},
+        )
         return _load_collection_by_id(cur, collection_id)
 
 
@@ -630,6 +658,19 @@ def publish_collection(
             WHERE id = %s
             """,
             (collection_id,),
+        )
+        record_audit_log(
+            cur,
+            actor_user_id=actor["id"],
+            actor_role=actor.get("role"),
+            action="collection.publish",
+            entity_type="collection",
+            entity_id=collection_id,
+            before_state={"status": col["status"]},
+            after_state={
+                "status": "published",
+                "published_products_count": published_count,
+            },
         )
         write_outbox(
             cur,
@@ -766,7 +807,17 @@ def create_product(actor: dict, req: StudioProductCreate) -> dict:
                     (product_id, req.image_url),
                 )
 
-            # 6. Повертаємо повну картку нової моделі для Студії каталогу
+            # 6. Записуємо аудит створення моделі й повертаємо повну картку
+            record_audit_log(
+                cur,
+                actor_user_id=actor["id"],
+                actor_role=actor.get("role"),
+                action="product.create",
+                entity_type="product",
+                entity_id=product_id,
+                before_state=None,
+                after_state={"slug": req.slug, "name": req.name, "status": "draft"},
+            )
             return _load_studio_product_by_id(cur, product_id)
     except psycopg.errors.UniqueViolation as err:
         raise ConflictError("Товар із таким slug або SKU уже існує") from err
@@ -914,7 +965,32 @@ def update_product(
                     (product_id,),
                 )
 
-        # 5. Повертаємо свіжу картку оновленої моделі
+        # 5. Записуємо дію в audit_logs і повертаємо свіжу картку оновленої моделі
+        prod_action = (
+            "product.publish"
+            if new_status == "published" and existing["status"] != "published"
+            else "product.archive"
+            if new_status == "archived" and existing["status"] != "archived"
+            else "product.update"
+        )
+        record_audit_log(
+            cur,
+            actor_user_id=actor["id"],
+            actor_role=actor.get("role"),
+            action=prod_action,
+            entity_type="product",
+            entity_id=product_id,
+            before_state={
+                "category_id": existing["category_id"],
+                "name": existing["name"],
+                "status": existing["status"],
+            },
+            after_state={
+                "category_id": new_cat_id,
+                "name": new_name,
+                "status": new_status,
+            },
+        )
         return _load_studio_product_by_id(cur, product_id)
 
 
@@ -1100,6 +1176,28 @@ def update_product_variant(
             (new_size, new_color, new_weight, new_price, new_is_active, variant_id),
         )
         variant = cur.fetchone()
+        record_audit_log(
+            cur,
+            actor_user_id=actor["id"] if actor else None,
+            actor_role=actor.get("role") if actor else None,
+            action="variant.update",
+            entity_type="product_variant",
+            entity_id=variant_id,
+            before_state={
+                "size": existing["size"],
+                "color": existing["color"],
+                "weight_grams": existing["weight_grams"],
+                "price": existing["price"],
+                "is_active": bool(existing["is_active"]),
+            },
+            after_state={
+                "size": new_size,
+                "color": new_color,
+                "weight_grams": new_weight,
+                "price": new_price,
+                "is_active": bool(new_is_active),
+            },
+        )
 
         # 3. Підтягуємо агреговані залишки локацій для консистентного JSON Студії
         cur.execute(

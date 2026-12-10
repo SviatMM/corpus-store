@@ -26,6 +26,7 @@ def receive_supply_route(body: PurchaseOrderRequest, user: AdminUser) -> dict:
         body.quantity,
         body.unit_cost_usd,
         created_by_user_id=user["id"],
+        actor_role=user.get("role"),
     )
 
 

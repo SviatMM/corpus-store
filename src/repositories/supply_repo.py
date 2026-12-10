@@ -5,6 +5,7 @@ from decimal import Decimal
 from core.exceptions import ConflictError, NotFoundError, StoreError
 from db.connection import get_connection, money_float, write_outbox
 from logic.supply import calculate_purchase_order_cost, validate_stock_transfer
+from repositories.audit_repo import record_audit_log
 
 
 def list_supply_overview() -> dict:
@@ -85,6 +86,7 @@ def receive_purchase_order(
     unit_cost_usd: Decimal | float,
     *,
     created_by_user_id: int | None = None,
+    actor_role: str | None = None,
 ) -> dict:
     """Атомарно прийняти партію товару від постачальника на Центральний склад."""
     try:
@@ -164,7 +166,24 @@ def receive_purchase_order(
         )
         inv = cur.fetchone()
 
-        # 4. Публікуємо подію supply.received у outbox_events
+        # 4. Фіксуємо аудит приймання партії та подію supply.received у outbox_events
+        record_audit_log(
+            cur,
+            actor_user_id=created_by_user_id,
+            actor_role=actor_role,
+            action="supply.receive",
+            entity_type="purchase_order",
+            entity_id=po["id"],
+            before_state=None,
+            after_state={
+                "supplier_id": supplier_id,
+                "variant_id": variant_id,
+                "sku": variant["sku"],
+                "quantity": quantity,
+                "total_cost_usd": total_cost,
+                "new_warehouse_stock": inv["stock_qty"],
+            },
+        )
         write_outbox(
             cur,
             "purchase_order",
@@ -200,6 +219,7 @@ def transfer_stock_to_store(
     quantity: int,
     *,
     created_by_user_id: int | None = None,
+    actor_role: str | None = None,
 ) -> dict:
     """Атомарно перемістити товар із Центрального складу у фізичний простір."""
     with get_connection() as conn, conn.transaction(), conn.cursor() as cur:
@@ -295,6 +315,26 @@ def transfer_stock_to_store(
         transfer_id = cur.fetchone()["id"]
         sku = variant["sku"]
 
+        record_audit_log(
+            cur,
+            actor_user_id=created_by_user_id,
+            actor_role=actor_role,
+            action="supply.transfer",
+            entity_type="stock_transfer",
+            entity_id=transfer_id,
+            before_state={
+                "warehouse_stock": src_inv["stock_qty"] if src_inv else 0,
+            },
+            after_state={
+                "from_location_id": warehouse["id"],
+                "to_location_id": store["id"],
+                "variant_id": variant_id,
+                "sku": sku,
+                "quantity": quantity,
+                "warehouse_stock_after": new_wh_qty,
+                "store_stock_after": new_store_qty,
+            },
+        )
         write_outbox(
             cur,
             "stock_transfer",

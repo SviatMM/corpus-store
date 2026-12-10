@@ -22,6 +22,8 @@ import {
   formatPaymentStatus,
   formatUAH,
   formatUaPhoneDisplay,
+  getBankPublicUrl,
+  getCrmPublicUrl,
   isAdminUser,
   isManagerUser,
   isMerchandiserUser,
@@ -506,7 +508,7 @@ function buildOrderCard(order) {
           className: "text-link",
           text: "Квитанція банку ↗",
           attrs: {
-            href: `http://127.0.0.1:8101/pay/${encodeURIComponent(p.provider_payment_id)}`,
+            href: `${getBankPublicUrl()}/pay/${encodeURIComponent(p.provider_payment_id)}`,
             target: "_blank",
             rel: "noopener noreferrer",
           },
@@ -713,7 +715,12 @@ function renderWishlistTab(container) {
         },
         [
           el("img", {
-            attrs: { src: resolveProductImage(product), alt: product.name },
+            attrs: {
+              src: resolveProductImage(product),
+              alt: product.name,
+              loading: "lazy",
+              decoding: "async",
+            },
           }),
         ],
       ),
@@ -817,7 +824,7 @@ function renderProfileTab(container) {
       className: "btn btn--outline btn--full btn--sm",
       text: "Відкрити CORPUS BANK (:8101 · Баланси й квитанції) ↗",
       attrs: {
-        href: "http://127.0.0.1:8101",
+        href: getBankPublicUrl(),
         target: "_blank",
         rel: "noopener noreferrer",
       },
@@ -830,7 +837,7 @@ function renderProfileTab(container) {
         className: "btn btn--outline btn--full btn--sm",
         text: "Відкрити CORPUS CRM (:8102 · Клієнти 360° і тікети) ↗",
         attrs: {
-          href: "http://127.0.0.1:8102",
+          href: getCrmPublicUrl(),
           target: "_blank",
           rel: "noopener noreferrer",
         },

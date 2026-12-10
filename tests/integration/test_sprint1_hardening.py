@@ -869,7 +869,7 @@ def test_h07_merchandiser_live_guard_variant_is_active_and_manager_pii_scope() -
                     "collection_id": pub_col_id,
                     "code": f"H07-{uuid.uuid4().hex[:6]}",
                     "title": "Заборонений Live Lookbook",
-                    "image_url": "/static/assets/images/ct-terroni-shell.png",
+                    "image_url": "/static/assets/images/ct-terroni-shell.webp",
                 },
             )[0]
             == 403

@@ -14,6 +14,15 @@ from schemas.auth import (
     RefreshRequest,
     RegisterRequest,
 )
+from schemas.responses import (
+    AddressDeleteResponse,
+    AddressListResponse,
+    AddressMutationResponse,
+    AuthSessionResponse,
+    LogoutResponse,
+    ProfileResponse,
+    RefreshResponse,
+)
 from services import auth_service
 
 router = APIRouter(prefix="/api/v1", tags=["auth"])
@@ -46,7 +55,7 @@ def _clear_refresh_cookie(response: Response) -> None:
     )
 
 
-@router.post("/auth/login")
+@router.post("/auth/login", response_model=AuthSessionResponse)
 def login_route(body: LoginRequest, response: Response) -> dict:
     """Перевірити email і пароль, видати JWT та встановити HttpOnly Refresh-cookie."""
     # 1. Виконуємо автентифікацію й дублюємо refresh_token у захищений HttpOnly cookie
@@ -55,7 +64,7 @@ def login_route(body: LoginRequest, response: Response) -> dict:
     return result
 
 
-@router.post("/auth/register", status_code=201)
+@router.post("/auth/register", status_code=201, response_model=AuthSessionResponse)
 def register_route(body: RegisterRequest, response: Response) -> dict:
     """Зареєструвати нового покупця з роздільним ПІБ і видати JWT + Refresh-cookie."""
     # 1. Створюємо профіль покупця й встановлюємо HttpOnly Refresh-cookie
@@ -64,7 +73,7 @@ def register_route(body: RegisterRequest, response: Response) -> dict:
     return result
 
 
-@router.post("/auth/refresh")
+@router.post("/auth/refresh", response_model=RefreshResponse)
 def refresh_route(
     response: Response,
     body: RefreshRequest | None = None,
@@ -82,13 +91,13 @@ def refresh_route(
     return result
 
 
-@router.get("/auth/me")
+@router.get("/auth/me", response_model=ProfileResponse)
 def me_route(user: CurrentUser) -> dict:
     """Повернути актуальний профіль і збережені адреси поточного користувача."""
     return auth_service.get_current_profile(user)
 
 
-@router.post("/auth/logout")
+@router.post("/auth/logout", response_model=LogoutResponse)
 def logout_route(
     response: Response,
     body: LogoutRequest | None = None,
@@ -105,25 +114,25 @@ def logout_route(
     return result
 
 
-@router.get("/addresses")
+@router.get("/addresses", response_model=AddressListResponse)
 def list_addresses_route(user: CurrentUser) -> dict:
     """Повернути збережені відділення та адреси доставки поточного покупця."""
     return auth_service.list_addresses(user["id"])
 
 
-@router.post("/addresses", status_code=201)
+@router.post("/addresses", status_code=201, response_model=AddressMutationResponse)
 def add_address_route(body: AddressRequest, user: CurrentUser) -> dict:
     """Зберегти нову структуровану адресу доставки або відділення."""
     return auth_service.create_address(user["id"], body, user=user)
 
 
-@router.delete("/addresses/{address_id}")
+@router.delete("/addresses/{address_id}", response_model=AddressDeleteResponse)
 def delete_address_route(address_id: int, user: CurrentUser) -> dict:
     """Видалити власну збережену адресу доставки (із перевіркою IDOR)."""
     return auth_service.delete_address(user["id"], address_id)
 
 
-@router.patch("/addresses/{address_id}/default")
+@router.patch("/addresses/{address_id}/default", response_model=AddressMutationResponse)
 def set_default_address_route(address_id: int, user: CurrentUser) -> dict:
     """Позначити власну збережену адресу основною для майбутніх замовлень."""
     return auth_service.mark_default_address(user["id"], address_id)

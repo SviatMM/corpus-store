@@ -350,7 +350,7 @@ def test_studio_variant_update_boundaries(payload: dict, is_valid: bool) -> None
                 "code": "  LB-07 ",
                 "title": "  Кадр Сірого Граніту ",
                 "subtitle": None,
-                "image_url": "/static/assets/images/ct-terroni-shell.png",
+                "image_url": "/static/assets/images/ct-terroni-shell.webp",
                 "product_ids": [3, 1, 3],
             },
             True,

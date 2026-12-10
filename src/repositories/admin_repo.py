@@ -17,6 +17,7 @@ from logic.payment import (
     generate_ttn,
 )
 from logic.promo import calculate_discount
+from repositories.audit_repo import record_audit_log, record_order_status_change
 from repositories.order_repo import (
     _attach_order_relations,
     _release_promo_usage_in_tx,
@@ -401,6 +402,34 @@ def create_pos_order(
         )
         order_id = cur.fetchone()["id"]
 
+        record_order_status_change(
+            cur,
+            order_id=order_id,
+            old_status=None,
+            new_status=order_status,
+            changed_by_user_id=staff_user["id"],
+            actor_role=staff_user.get("role"),
+            reason=(
+                f"Оформлення замовлення персоналом ({req.channel}/{req.payment_method})"
+            ),
+        )
+        record_audit_log(
+            cur,
+            actor_user_id=staff_user["id"],
+            actor_role=staff_user.get("role"),
+            action="order.pos_create",
+            entity_type="order",
+            entity_id=order_id,
+            before_state=None,
+            after_state={
+                "status": order_status,
+                "channel": req.channel,
+                "payment_method": req.payment_method,
+                "total": total,
+                "location_id": source_loc["id"],
+            },
+        )
+
         for buy_item in items_to_buy:
             unit_price = Decimal(str(buy_item["price"]))
             line_total = (unit_price * buy_item["quantity"]).quantize(Decimal("0.01"))
@@ -724,6 +753,25 @@ def update_order_status(
                             ret["status"],
                         ),
                     )
+            record_order_status_change(
+                cur,
+                order_id=order_id,
+                old_status=current_status,
+                new_status=final_status,
+                changed_by_user_id=actor["id"],
+                actor_role=actor.get("role"),
+                reason="Скасування замовлення персоналом",
+            )
+            record_audit_log(
+                cur,
+                actor_user_id=actor["id"],
+                actor_role=actor.get("role"),
+                action="order.status_update",
+                entity_type="order",
+                entity_id=order_id,
+                before_state={"status": current_status},
+                after_state={"status": final_status, "was_paid": was_paid},
+            )
             write_outbox(
                 cur,
                 "order",
@@ -878,6 +926,29 @@ def update_order_status(
                     ),
                 )
 
+        record_order_status_change(
+            cur,
+            order_id=order_id,
+            old_status=current_status,
+            new_status=new_status,
+            changed_by_user_id=actor["id"],
+            actor_role=actor.get("role"),
+            reason=(
+                "Оновлення статусу персоналом із підтвердженням оплати"
+                if newly_marked_paid
+                else "Оновлення статусу замовлення персоналом"
+            ),
+        )
+        record_audit_log(
+            cur,
+            actor_user_id=actor["id"],
+            actor_role=actor.get("role"),
+            action="order.status_update",
+            entity_type="order",
+            entity_id=order_id,
+            before_state={"status": current_status},
+            after_state={"status": new_status, "mark_paid": newly_marked_paid},
+        )
         write_outbox(
             cur,
             "order",
@@ -1004,6 +1075,7 @@ def update_user_admin(
     update_location: bool = False,
     customer_tier: str | None = None,
     is_active: bool | None = None,
+    actor: dict | None = None,
 ) -> dict:
     """Оновити роль, закріплений простір, VIP-статус або активність користувача."""
     with get_connection() as conn, conn.transaction(), conn.cursor() as cur:
@@ -1067,6 +1139,27 @@ def update_user_admin(
                 """,
                 (user_id,),
             )
+
+        record_audit_log(
+            cur,
+            actor_user_id=actor["id"] if actor else None,
+            actor_role=actor.get("role") if actor else None,
+            action="user.update",
+            entity_type="user",
+            entity_id=user_id,
+            before_state={
+                "role": target["role"],
+                "location_id": target["location_id"],
+                "customer_tier": target["customer_tier"],
+                "is_active": bool(target["is_active"]),
+            },
+            after_state={
+                "role": new_role,
+                "location_id": new_loc_id,
+                "customer_tier": new_tier,
+                "is_active": bool(new_active),
+            },
+        )
 
         # 4. Завантажуємо й повертаємо свіжий публічний профіль користувача
         cur.execute(

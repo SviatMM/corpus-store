@@ -20,6 +20,7 @@ import {
   formatUAH,
   formatUaPhoneDisplay,
   getAllCatalogVariants,
+  getBankPublicUrl,
   getStoreLocations,
   isAdminUser,
   isValidUaPhone,
@@ -2016,7 +2017,9 @@ function renderSummarySlot() {
 
     return el("div", { className: "summary-item" }, [
       el("div", { className: "summary-item__thumb" }, [
-        el("img", { attrs: { src: imgSrc, alt: item.product_name } }),
+        el("img", {
+          attrs: { src: imgSrc, alt: item.product_name, loading: "lazy", decoding: "async" },
+        }),
       ]),
       el("div", {}, [
         el("div", { className: "summary-item__title", text: item.product_name }),
@@ -2167,12 +2170,20 @@ export function stopBankPolling() {
 
 function isAllowedBankOrigin(origin) {
   if (!origin) return false;
-  const allowed = new Set(["http://127.0.0.1:8101", "http://localhost:8101"]);
-  if (co.bankSession?.payment_url) {
+  const allowed = new Set();
+  const candidates = [getBankPublicUrl(), co.bankSession?.payment_url];
+  for (const rawUrl of candidates) {
+    if (!rawUrl) continue;
     try {
-      allowed.add(new URL(co.bankSession.payment_url).origin);
+      const parsed = new URL(rawUrl);
+      allowed.add(parsed.origin);
+      if (parsed.hostname === "127.0.0.1") {
+        allowed.add(`${parsed.protocol}//localhost${parsed.port ? `:${parsed.port}` : ""}`);
+      } else if (parsed.hostname === "localhost") {
+        allowed.add(`${parsed.protocol}//127.0.0.1${parsed.port ? `:${parsed.port}` : ""}`);
+      }
     } catch {
-      // Ignore malformed payment_url
+      // Ignore malformed bank URL
     }
   }
   return allowed.has(origin);
@@ -2578,7 +2589,7 @@ function buildStep3Confirmed() {
         className: "btn btn--outline",
         text: "Кабінет CORPUS BANK ↗",
         attrs: {
-          href: "http://127.0.0.1:8101",
+          href: getBankPublicUrl(),
           target: "_blank",
           rel: "noopener noreferrer",
         },

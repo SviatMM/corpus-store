@@ -5,7 +5,7 @@ from datetime import datetime
 from decimal import Decimal
 
 from core.exceptions import ConflictError, ForbiddenError, NotFoundError, StoreError
-from repositories import admin_repo, order_repo
+from repositories import admin_repo, audit_repo, order_repo
 from schemas.admin import (
     AdminUserUpdateRequest,
     OrderStatusUpdateRequest,
@@ -198,7 +198,7 @@ def update_user(
         if req.is_active is False:
             raise StoreError("Адміністратор не може деактивувати власний акаунт")
 
-    # 2. Оновлюємо поля користувача в PostgreSQL
+    # 2. Оновлюємо поля користувача в PostgreSQL із записом у audit_logs
     updated = admin_repo.update_user_admin(
         user_id,
         role=req.role,
@@ -206,6 +206,7 @@ def update_user(
         update_location="location_id" in req.model_fields_set,
         customer_tier=req.customer_tier,
         is_active=req.is_active,
+        actor=actor,
     )
     return {"user": updated}
 
@@ -418,4 +419,58 @@ def get_sales_analytics(
     return {
         **analytics,
         "scope_location_id": effective_loc_id,
+    }
+
+
+def get_order_status_history(actor: dict, order_id: int) -> dict:
+    """Повернути хронологічну історію статусів замовлення з перевіркою RBAC-простору."""
+    # 1. Завантажуємо метадані локації замовлення та перевіряємо існування (404)
+    meta = audit_repo.get_order_scope_meta(order_id)
+    if meta is None:
+        raise NotFoundError("Замовлення не знайдено")
+
+    # 2. Обмежуємо менеджера виключно замовленнями його закріпленого простору (403)
+    if actor.get("role") == "manager":
+        staff_loc = actor.get("location_id")
+        if staff_loc is None:
+            raise ForbiddenError("За менеджером не закріплено фізичний простір")
+        order_loc_id = meta["fulfillment_location_id"] or meta["source_location_id"]
+        if order_loc_id != staff_loc:
+            raise ForbiddenError(
+                "Менеджер має доступ лише до історії замовлень свого простору"
+            )
+
+    # 3. Повертаємо впорядкований перелік переходів order_status_history
+    return {
+        "order_id": order_id,
+        "history": audit_repo.list_order_status_history(order_id),
+    }
+
+
+def list_audit_logs(
+    *,
+    entity_type: str | None = None,
+    action: str | None = None,
+    limit: int = 50,
+    offset: int = 0,
+) -> dict:
+    """Повернути пагінований журнал дій персоналу audit_logs (лише для адміна)."""
+    # 1. Обмежуємо параметри пагінації та завантажуємо сторінку й загальну кількість
+    safe_limit = max(1, min(int(limit), 200))
+    safe_offset = max(0, int(offset))
+    logs = audit_repo.list_audit_logs(
+        entity_type=entity_type,
+        action=action,
+        limit=safe_limit,
+        offset=safe_offset,
+    )
+    total = audit_repo.count_audit_logs(
+        entity_type=entity_type,
+        action=action,
+    )
+    return {
+        "logs": logs,
+        "total": total,
+        "limit": safe_limit,
+        "offset": safe_offset,
     }

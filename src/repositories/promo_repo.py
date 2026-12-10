@@ -4,6 +4,7 @@ import psycopg
 
 from core.exceptions import ConflictError, NotFoundError
 from db.connection import get_connection, money_float
+from repositories.audit_repo import record_audit_log
 from schemas.promo import PromoCreateRequest, PromoUpdateRequest
 
 
@@ -76,7 +77,11 @@ def count_user_promo_uses(user_id: int, promo_id: int) -> int:
         return int(cur.fetchone()["cnt"])
 
 
-def create_promo(req: PromoCreateRequest) -> dict:
+def create_promo(
+    req: PromoCreateRequest,
+    *,
+    actor: dict | None = None,
+) -> dict:
     """Створити новий промокод у PostgreSQL (UniqueViolation -> ConflictError)."""
     try:
         with get_connection() as conn, conn.transaction(), conn.cursor() as cur:
@@ -102,12 +107,36 @@ def create_promo(req: PromoCreateRequest) -> dict:
                     req.per_user_limit,
                 ),
             )
-            return format_promo_row(cur.fetchone())
+            created = cur.fetchone()
+            record_audit_log(
+                cur,
+                actor_user_id=actor["id"] if actor else None,
+                actor_role=actor.get("role") if actor else None,
+                action="promo.create",
+                entity_type="promo_code",
+                entity_id=created["id"],
+                before_state=None,
+                after_state={
+                    "code": created["code"],
+                    "discount_type": created["discount_type"],
+                    "discount_value": created["discount_value"],
+                    "min_order_total": created["min_order_total"],
+                    "is_active": bool(created["is_active"]),
+                    "max_uses": created["max_uses"],
+                    "per_user_limit": created["per_user_limit"],
+                },
+            )
+            return format_promo_row(created)
     except psycopg.errors.UniqueViolation as exc:
         raise ConflictError(f"Промокод «{req.code}» вже існує") from exc
 
 
-def update_promo(promo_id: int, req: PromoUpdateRequest) -> dict:
+def update_promo(
+    promo_id: int,
+    req: PromoUpdateRequest,
+    *,
+    actor: dict | None = None,
+) -> dict:
     """Оновити параметри промокоду під блокуванням FOR UPDATE із перевіркою ліміту."""
     with get_connection() as conn, conn.transaction(), conn.cursor() as cur:
         # 1. Блокуємо рядок промокоду FOR UPDATE для безпечного порівняння used_count
@@ -175,4 +204,27 @@ def update_promo(promo_id: int, req: PromoUpdateRequest) -> dict:
                 promo_id,
             ),
         )
-        return format_promo_row(cur.fetchone())
+        updated = cur.fetchone()
+        record_audit_log(
+            cur,
+            actor_user_id=actor["id"] if actor else None,
+            actor_role=actor.get("role") if actor else None,
+            action="promo.update",
+            entity_type="promo_code",
+            entity_id=promo_id,
+            before_state={
+                "is_active": bool(existing["is_active"]),
+                "min_order_total": existing["min_order_total"],
+                "valid_until": existing["valid_until"],
+                "max_uses": existing["max_uses"],
+                "per_user_limit": existing["per_user_limit"],
+            },
+            after_state={
+                "is_active": bool(new_is_active),
+                "min_order_total": new_min_total,
+                "valid_until": new_valid_until,
+                "max_uses": new_max_uses,
+                "per_user_limit": new_per_user_limit,
+            },
+        )
+        return format_promo_row(updated)

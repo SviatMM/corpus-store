@@ -586,7 +586,7 @@ function buildCreateCollectionForm() {
     className: "input",
     attrs: {
       type: "text",
-      placeholder: "/static/assets/images/look-01-terra-rossa.png (необов'язково)",
+      placeholder: "/static/assets/images/look-01-terra-rossa.webp (необов'язково)",
       value: draft.cover_image_url,
     },
     on: { input: (e) => { draft.cover_image_url = e.target.value; } },
@@ -627,7 +627,12 @@ function buildCreateCollectionForm() {
     uploadPreviewNodes.push(
       el("img", {
         className: "studio-upload-preview",
-        attrs: { src: draft.cover_image_url, alt: "Прев'ю обкладинки" },
+        attrs: {
+          src: draft.cover_image_url,
+          alt: "Прев'ю обкладинки",
+          loading: "lazy",
+          decoding: "async",
+        },
       }),
     );
   }
@@ -743,7 +748,12 @@ function buildCollectionCard(col) {
   if (col.cover_image_url) {
     const img = el("img", {
       className: "studio-thumb__img studio-thumb__img--cover",
-      attrs: { src: col.cover_image_url, alt: col.title || col.code },
+      attrs: {
+        src: col.cover_image_url,
+        alt: col.title || col.code,
+        loading: "lazy",
+        decoding: "async",
+      },
     });
     img.addEventListener("error", () => {
       img.style.display = "none";
@@ -1246,7 +1256,7 @@ function buildCreateProductForm() {
     className: "input",
     attrs: {
       type: "text",
-      placeholder: "/static/assets/images/ct-terroni-shell.png",
+      placeholder: "/static/assets/images/ct-terroni-shell.webp",
       value: draft.image_url,
     },
     on: { input: (e) => { draft.image_url = e.target.value; } },
@@ -1257,7 +1267,12 @@ function buildCreateProductForm() {
     uploadBoxChildren.push(
       el("img", {
         className: "studio-upload-preview",
-        attrs: { src: draft.image_url, alt: "Прев'ю фото моделі" },
+        attrs: {
+          src: draft.image_url,
+          alt: "Прев'ю фото моделі",
+          loading: "lazy",
+          decoding: "async",
+        },
       }),
     );
   }
@@ -1454,6 +1469,7 @@ function buildStudioProductCard(prod) {
       src: resolveProductImage(prod),
       alt: prod.name,
       loading: "lazy",
+      decoding: "async",
     },
   });
   img.addEventListener("error", () => {
@@ -2179,7 +2195,7 @@ function buildCreateLookbookForm() {
     className: "input",
     attrs: {
       type: "text",
-      placeholder: "/static/assets/images/look-01-terra-rossa.png",
+      placeholder: "/static/assets/images/look-01-terra-rossa.webp",
       value: draft.image_url,
       required: true,
     },
@@ -2249,7 +2265,12 @@ function buildCreateLookbookForm() {
     uploadChildren.push(
       el("img", {
         className: "studio-upload-preview",
-        attrs: { src: draft.image_url, alt: "Прев'ю Lookbook" },
+        attrs: {
+          src: draft.image_url,
+          alt: "Прев'ю Lookbook",
+          loading: "lazy",
+          decoding: "async",
+        },
       }),
     );
   }
@@ -2365,7 +2386,12 @@ function buildStudioLookbookCard(lb) {
 
   const img = el("img", {
     className: "studio-thumb__img studio-thumb__img--cover",
-    attrs: { src: lb.image_url, alt: lb.title || lb.code },
+    attrs: {
+      src: lb.image_url,
+      alt: lb.title || lb.code,
+      loading: "lazy",
+      decoding: "async",
+    },
   });
   img.addEventListener("error", () => {
     img.style.display = "none";

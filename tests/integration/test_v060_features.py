@@ -734,7 +734,7 @@ def test_studio_variant_and_lookbook_rbac_blocks_unauthorized_roles(
                 "collection_id": 1,
                 "code": "QA-DENIED",
                 "title": "Заборонений кадр",
-                "image_url": "/static/assets/images/ct-terroni-shell.png",
+                "image_url": "/static/assets/images/ct-terroni-shell.webp",
             },
         )
         assert st_var == expected_status
@@ -824,7 +824,7 @@ def test_pim_studio_variant_update_and_lookbook_crud() -> None:
                 "code": f"QA-LB-{suffix}",
                 "title": f"QA Lookbook {suffix}",
                 "subtitle": "Тестова сцена PIM",
-                "image_url": "/static/assets/images/ct-terroni-shell.png",
+                "image_url": "/static/assets/images/ct-terroni-shell.webp",
                 "sort_order": 99,
                 "is_active": True,
                 "product_ids": [pub_ids[0]],

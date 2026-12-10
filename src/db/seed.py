@@ -82,7 +82,7 @@ SEED_PRODUCTS: list[dict[str, Any]] = [
             "плечових вставок. Штамп SUTURA на грудях, внутрішня небілена лляна "
             "бірка на 4 стібках."
         ),
-        "image": "/static/assets/images/ct-terroni-shell.png",
+        "image": "/static/assets/images/ct-terroni-shell.webp",
         "variants": [
             ("CT-TERR-S", "S", "Лавандовий Попіл", 540, Decimal("14800.00")),
             ("CT-TERR-M", "M", "Лавандовий Попіл", 570, Decimal("14800.00")),
@@ -101,7 +101,7 @@ SEED_PRODUCTS: list[dict[str, Any]] = [
             "Широкі архівні карго з контрастною накладною кишенею та сліпим "
             "тисненням SUTURA. Артикульовані коліна й блискавка по всій довжині."
         ),
-        "image": "/static/assets/images/ct-scoria-cargo.png",
+        "image": "/static/assets/images/ct-scoria-cargo.webp",
         "variants": [
             ("CT-SCOR-S", "S", "Лавандовий Попіл / Графіт", 510, Decimal("11200.00")),
             ("CT-SCOR-M", "M", "Лавандовий Попіл / Графіт", 540, Decimal("11200.00")),
@@ -120,7 +120,7 @@ SEED_PRODUCTS: list[dict[str, Any]] = [
             "Архівний двошаровий комплект у дрібну небілену смужку: куртка-анорак "
             "і широкі трансформовані штани зі сталевими кнопками SUTURA."
         ),
-        "image": "/static/assets/images/ct-cruda-suit.png",
+        "image": "/static/assets/images/ct-cruda-suit.webp",
         "variants": [
             ("CT-CRUD-M", "M", "Небілена Смужка", 980, Decimal("18500.00")),
             ("CT-CRUD-L", "L", "Небілена Смужка", 1040, Decimal("18500.00")),
@@ -138,7 +138,7 @@ SEED_PRODUCTS: list[dict[str, Any]] = [
             "Щільна штурмова балаклава з вовни й технічної нитки, "
             "ручний шов по осі потилиці."
         ),
-        "image": "/static/assets/images/ct-stratum-hood.png",
+        "image": "/static/assets/images/ct-stratum-hood.webp",
         "variants": [
             ("CT-STRA-OS", "One Size", "Попеляста Смужка", 145, Decimal("3200.00")),
         ],
@@ -155,7 +155,7 @@ SEED_PRODUCTS: list[dict[str, Any]] = [
             "Об'ємна штурмова парка з матового нейлону кольору окисленого срібла. "
             "Високий комір-маска та 4 задні закріпки SUTURA."
         ),
-        "image": "/static/assets/images/ct-cenere-parka.png",
+        "image": "/static/assets/images/ct-cenere-parka.webp",
         "variants": [
             ("CT-CENE-S", "S", "Окислене Срібло", 840, Decimal("21900.00")),
             ("CT-CENE-M", "M", "Окислене Срібло", 890, Decimal("21900.00")),
@@ -174,7 +174,7 @@ SEED_PRODUCTS: list[dict[str, Any]] = [
             "Гібридний технічний рюкзак 35L із посиленого ріпстопу з окисленим "
             "сталевим карабіном SUTURA та матовою металевою флягою в комплекті."
         ),
-        "image": "/static/assets/images/ct-radix-pack.png",
+        "image": "/static/assets/images/ct-radix-pack.webp",
         "variants": [
             ("CT-RADX-35", "35L", "Графіт / Сталь", 780, Decimal("9400.00")),
         ],
@@ -191,7 +191,7 @@ SEED_PRODUCTS: list[dict[str, Any]] = [
             "Вкорочена технічна куртка зі світловідбивними швами, що спалахують "
             "під прямим спалахом чи ІЧ-камерою, та вибитим клеймом SUTURA."
         ),
-        "image": "/static/assets/images/ct-specimen-shell.png",
+        "image": "/static/assets/images/ct-specimen-shell.webp",
         "variants": [
             ("CT-SPEC-M", "M", "Світлий Графіт / 3M", 490, Decimal("15600.00")),
             ("CT-SPEC-L", "L", "Світлий Графіт / 3M", 520, Decimal("15600.00")),
@@ -209,7 +209,7 @@ SEED_PRODUCTS: list[dict[str, Any]] = [
             "Прямі нейлонові штани кольору холодного попелу з прихованими "
             "блискавками й світловідбивною тасьмою по боковому шву."
         ),
-        "image": "/static/assets/images/ct-nightwalk-pants.png",
+        "image": "/static/assets/images/ct-nightwalk-pants.webp",
         "variants": [
             ("CT-NGHT-S", "S", "Холодний Попіл", 390, Decimal("8900.00")),
             ("CT-NGHT-M", "M", "Холодний Попіл", 415, Decimal("8900.00")),
@@ -228,7 +228,7 @@ SEED_PRODUCTS: list[dict[str, Any]] = [
             "Важкий трикотажний лонгслів, виварений у графітовому барвнику, з темним "
             "трафаретним тисненням CORPUS TERRAE та SUTURA по рукавах."
         ),
-        "image": "/static/assets/images/ct-oxidized-knit.png",
+        "image": "/static/assets/images/ct-oxidized-knit.webp",
         "variants": [
             ("CT-OXID-S", "S", "Вугільний Графіт", 420, Decimal("6400.00")),
             ("CT-OXID-M", "M", "Вугільний Графіт", 450, Decimal("6400.00")),
@@ -247,7 +247,7 @@ SEED_PRODUCTS: list[dict[str, Any]] = [
             "Ультраширокий сирий денім 14 oz у чорно-базальтовому відтінку з важкими "
             "металевими блискавками на щиколотках та знімним сталевим ланцюгом."
         ),
-        "image": "/static/assets/images/ct-basalt-denim.png",
+        "image": "/static/assets/images/ct-basalt-denim.webp",
         "variants": [
             ("CT-BASL-S", "S", "Чорний Базальт", 820, Decimal("10800.00")),
             ("CT-BASL-M", "M", "Чорний Базальт", 860, Decimal("10800.00")),
@@ -266,7 +266,7 @@ SEED_PRODUCTS: list[dict[str, Any]] = [
             "Потерта вощена кросбоді-сумка відтінку темного моху з необробленим краєм "
             "та контрастним архівним принтом CORPUS TERRAE."
         ),
-        "image": "/static/assets/images/ct-terra-bag.png",
+        "image": "/static/assets/images/ct-terra-bag.webp",
         "variants": [
             ("CT-TBAG-OS", "One Size", "Болотний Мох", 460, Decimal("7600.00")),
         ],
@@ -283,7 +283,7 @@ SEED_PRODUCTS: list[dict[str, Any]] = [
             "Важкі шкіряні черевики з масивною тракторною гумовою підошвою, прошиті в "
             "техніці Goodyear, зі сліпим тисненням SUTURA на язичку."
         ),
-        "image": "/static/assets/images/ct-solum-boots.png",
+        "image": "/static/assets/images/ct-solum-boots.webp",
         "variants": [
             ("CT-SOLM-41", "41", "Чорна Шкіра", 1320, Decimal("16200.00")),
             ("CT-SOLM-42", "42", "Чорна Шкіра", 1360, Decimal("16200.00")),
@@ -303,7 +303,7 @@ SEED_PRODUCTS: list[dict[str, Any]] = [
             "Щільна небілена майка в грубий рубчик з органічної бавовни й льону, "
             "мікро-штамп SUTURA на грудях."
         ),
-        "image": "/static/assets/images/ct-raw-tank.png",
+        "image": "/static/assets/images/ct-raw-tank.webp",
         "variants": [
             ("CT-TANK-S", "S", "Небілений Льон", 180, Decimal("2900.00")),
             ("CT-TANK-M", "M", "Небілений Льон", 195, Decimal("2900.00")),
@@ -322,7 +322,7 @@ SEED_PRODUCTS: list[dict[str, Any]] = [
             "Архітектурне приталене пальто-піджак із сирої сухої вовни "
             "кольору обсидіану, окислені металеві ґудзики SUTURA."
         ),
-        "image": "/static/assets/images/ct-archivio-coat.png",
+        "image": "/static/assets/images/ct-archivio-coat.webp",
         "variants": [
             ("CT-ARCH-S", "S", "Темний Обсидіан", 920, Decimal("19400.00")),
             ("CT-ARCH-M", "M", "Темний Обсидіан", 970, Decimal("19400.00")),
@@ -341,7 +341,7 @@ SEED_PRODUCTS: list[dict[str, Any]] = [
             "Широкі костюмні штани в ледь помітну світлу смужку зі складками на поясі "
             "та подовженою штаниною."
         ),
-        "image": "/static/assets/images/ct-pinstripe-trousers.png",
+        "image": "/static/assets/images/ct-pinstripe-trousers.webp",
         "variants": [
             ("CT-PINS-S", "S", "Графіт / Смужка", 480, Decimal("11400.00")),
             ("CT-PINS-M", "M", "Графіт / Смужка", 510, Decimal("11400.00")),
@@ -452,7 +452,7 @@ SEED_COLLECTIONS: list[dict[str, Any]] = [
             "Основний номерний дроп CORPUS TERRAE: 15 моделей із 3L-мембрани, "
             "вощеного полотна, сирого 14oz деніму та гумових підошов Vibram-профілю."
         ),
-        "cover_image_url": "/static/assets/images/look-01-terra-rossa.png",
+        "cover_image_url": "/static/assets/images/look-01-terra-rossa.webp",
         "status": "published",
         "sort_order": 1,
         "product_slugs": [p["slug"] for p in SEED_PRODUCTS],
@@ -473,7 +473,7 @@ SEED_COLLECTIONS: list[dict[str, Any]] = [
             "Кураторська M:N добірка позасезонних речей із поточного дропу: "
             "трикотаж, важкий денім, взуття Solum і технічні аксесуари."
         ),
-        "cover_image_url": "/static/assets/images/look-04-ridge-2004.png",
+        "cover_image_url": "/static/assets/images/look-04-ridge-2004.webp",
         "status": "published",
         "sort_order": 2,
         "product_slugs": [
@@ -496,7 +496,7 @@ SEED_COLLECTIONS: list[dict[str, Any]] = [
             "Неопублікована колекція в чернетці: моделі проходять фінальну "
             "перевірку фото, описів і поставок на склад перед релізом."
         ),
-        "cover_image_url": "/static/assets/images/look-03-trailcam.png",
+        "cover_image_url": "/static/assets/images/look-03-trailcam.webp",
         "status": "draft",
         "sort_order": 3,
         "product_slugs": [
@@ -518,7 +518,7 @@ SEED_DRAFT_PRODUCTS: list[dict[str, Any]] = [
             "Чернетка майбутнього релізу LOT 005: ультралегке пончо з 2.5L "
             "ріпстопу зі зварними швами й магнітним клапаном капюшона."
         ),
-        "image": "/static/assets/images/ct-specimen-shell.png",
+        "image": "/static/assets/images/ct-specimen-shell.webp",
         "status": "draft",
         "variants": [
             ("CT-OBSD-OS", "OS", "Обсидіан", 410, Decimal("12400.00")),
@@ -534,7 +534,7 @@ SEED_DRAFT_PRODUCTS: list[dict[str, Any]] = [
             "Модель на перевірці перед релізом LOT 005: подовжені шорти-бермуди "
             "з об'ємними складками та фурнітурою Cobra."
         ),
-        "image": "/static/assets/images/ct-nightwalk-pants.png",
+        "image": "/static/assets/images/ct-nightwalk-pants.webp",
         "status": "in_review",
         "variants": [
             ("CT-FELD-M", "M", "Сірий Польовий Шпат", 340, Decimal("7600.00")),
@@ -549,7 +549,7 @@ SEED_LOOKBOOKS: list[dict[str, Any]] = [
         "code": "look-01",
         "title": "TERRA ROSSA",
         "subtitle": "3L Waxed Shell · Scoria Cargo · Cruda",
-        "image_url": "/static/assets/images/look-01-terra-rossa.png",
+        "image_url": "/static/assets/images/look-01-terra-rossa.webp",
         "sort_order": 1,
         "slugs": [
             "terroni-shell-anorak",
@@ -563,7 +563,7 @@ SEED_LOOKBOOKS: list[dict[str, Any]] = [
         "code": "look-02",
         "title": "NOCTIS",
         "subtitle": "Cenere 800FP · Radix 35L",
-        "image_url": "/static/assets/images/look-02-noctis-flash.png",
+        "image_url": "/static/assets/images/look-02-noctis-flash.webp",
         "sort_order": 2,
         "slugs": ["cenere-down-parka", "radix-35l-pack"],
     },
@@ -572,7 +572,7 @@ SEED_LOOKBOOKS: list[dict[str, Any]] = [
         "code": "look-03",
         "title": "CAM 08/09",
         "subtitle": "Specimen 3M · Nightwalk",
-        "image_url": "/static/assets/images/look-03-trailcam.png",
+        "image_url": "/static/assets/images/look-03-trailcam.webp",
         "sort_order": 3,
         "slugs": ["specimen-reflect-shell", "nightwalk-tech-pants", "stratum-rib-hood"],
     },
@@ -581,7 +581,7 @@ SEED_LOOKBOOKS: list[dict[str, Any]] = [
         "code": "look-04",
         "title": "RIDGE",
         "subtitle": "Oxidized Knit · Basalt 14oz · Solum",
-        "image_url": "/static/assets/images/look-04-ridge-2004.png",
+        "image_url": "/static/assets/images/look-04-ridge-2004.webp",
         "sort_order": 4,
         "slugs": [
             "oxidized-knit-longsleeve",
@@ -595,7 +595,7 @@ SEED_LOOKBOOKS: list[dict[str, Any]] = [
         "code": "look-05",
         "title": "LIMESTONE",
         "subtitle": "Raw Rib Linen · Scoria · Solum",
-        "image_url": "/static/assets/images/look-05-limestone.png",
+        "image_url": "/static/assets/images/look-05-limestone.webp",
         "sort_order": 5,
         "slugs": ["raw-rib-tank", "scoria-cargo-pants", "solum-lug-boots"],
     },
@@ -604,7 +604,7 @@ SEED_LOOKBOOKS: list[dict[str, Any]] = [
         "code": "look-06",
         "title": "ATELIER",
         "subtitle": "Dry Wool · Pinstripe · Basalt",
-        "image_url": "/static/assets/images/look-06-atelier-flash.png",
+        "image_url": "/static/assets/images/look-06-atelier-flash.webp",
         "sort_order": 6,
         "slugs": [
             "archivio-tailored-coat",
@@ -1224,6 +1224,36 @@ def _sync_collections_and_lookbooks(
             )
 
 
+def _migrate_static_png_to_webp(cur) -> None:
+    """Неруйнівно оновити вбудовані шляхи /static/assets/images/*.png -> .webp."""
+    # 1. Оновлюємо URL зображень товарів у product_images
+    cur.execute(
+        r"""
+        UPDATE product_images
+        SET url = regexp_replace(url, '\.png$', '.webp')
+        WHERE url LIKE '/static/assets/images/%.png'
+        """
+    )
+
+    # 2. Оновлюємо обкладинки колекцій у collections
+    cur.execute(
+        r"""
+        UPDATE collections
+        SET cover_image_url = regexp_replace(cover_image_url, '\.png$', '.webp')
+        WHERE cover_image_url LIKE '/static/assets/images/%.png'
+        """
+    )
+
+    # 3. Оновлюємо кадри образів у lookbooks
+    cur.execute(
+        r"""
+        UPDATE lookbooks
+        SET image_url = regexp_replace(image_url, '\.png$', '.webp')
+        WHERE image_url LIKE '/static/assets/images/%.png'
+        """
+    )
+
+
 def _run_pre_schema_migrations(cur) -> None:
     """Додати нові колонки у вже наявні таблиці перед створенням індексів schema.sql."""
     cur.execute("SELECT to_regclass('public.products') AS tbl")
@@ -1493,6 +1523,9 @@ def init_db() -> None:
             loc_ids,
             merch_row["id"] if merch_row else None,
         )
+
+        # 8. Неруйнівно переводимо залишкові вбудовані шляхи .png на оптимізовані .webp
+        _migrate_static_png_to_webp(cur)
 
 
 def restock_demo_gear() -> None:

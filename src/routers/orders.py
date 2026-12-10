@@ -4,12 +4,25 @@ from fastapi import APIRouter
 
 from routers.deps import CurrentUser
 from schemas.order import CheckoutRequest, PayOrderRequest
+from schemas.responses import (
+    BankSessionResponse,
+    CancelOrderResponse,
+    CheckoutOrderResponse,
+    OrderListResponse,
+    PayOrderResponse,
+    RepeatOrderResponse,
+)
 from services import order_service
 
 router = APIRouter(prefix="/api/v1/orders", tags=["orders"])
 
 
-@router.post("", status_code=201)
+@router.post(
+    "",
+    status_code=201,
+    response_model=CheckoutOrderResponse,
+    response_model_exclude_unset=True,
+)
 def create_order_route(
     user: CurrentUser,
     body: CheckoutRequest | None = None,
@@ -18,19 +31,27 @@ def create_order_route(
     return order_service.create_order(user["id"], body or CheckoutRequest())
 
 
-@router.get("")
+@router.get(
+    "",
+    response_model=OrderListResponse,
+    response_model_exclude_unset=True,
+)
 def list_orders_route(user: CurrentUser) -> dict:
     """Повернути історію замовлень тільки поточного автентифікованого покупця."""
     return order_service.list_orders(user["id"])
 
 
-@router.post("/{order_id}/bank-session")
+@router.post("/{order_id}/bank-session", response_model=BankSessionResponse)
 def create_bank_session_route(order_id: int, user: CurrentUser) -> dict:
     """Створити платіжний інвойс у незалежному сервісі CORPUS BANK (:8101)."""
     return order_service.create_bank_session(user["id"], user["email"], order_id)
 
 
-@router.post("/{order_id}/pay")
+@router.post(
+    "/{order_id}/pay",
+    response_model=PayOrderResponse,
+    response_model_exclude_unset=True,
+)
 def pay_order_route(
     order_id: int,
     user: CurrentUser,
@@ -40,13 +61,21 @@ def pay_order_route(
     return order_service.pay_order(user["id"], order_id, body)
 
 
-@router.post("/{order_id}/cancel")
+@router.post(
+    "/{order_id}/cancel",
+    response_model=CancelOrderResponse,
+    response_model_exclude_unset=True,
+)
 def cancel_order_route(order_id: int, user: CurrentUser) -> dict:
     """Скасувати власне замовлення і повернути залишок у вихідну локацію."""
     return order_service.cancel_user_order(user["id"], order_id)
 
 
-@router.post("/{order_id}/repeat")
+@router.post(
+    "/{order_id}/repeat",
+    response_model=RepeatOrderResponse,
+    response_model_exclude_unset=True,
+)
 def repeat_order_route(order_id: int, user: CurrentUser) -> dict:
     """Повторити власне замовлення: додати доступні позиції в кошик покупця."""
     return order_service.repeat_user_order(user["id"], order_id)

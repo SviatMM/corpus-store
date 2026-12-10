@@ -324,7 +324,9 @@ function buildCartItemRow(item) {
 
   return el("div", { className: isBusy ? "cart-item is-busy" : "cart-item" }, [
     el("div", { className: "cart-item__thumb cart-item__thumb--cutout" }, [
-      el("img", { attrs: { src: imgSrc, alt: item.product_name } }),
+      el("img", {
+        attrs: { src: imgSrc, alt: item.product_name, loading: "lazy", decoding: "async" },
+      }),
     ]),
     el("div", { className: "cart-item__info" }, [
       el("div", { className: "cart-item__top" }, [

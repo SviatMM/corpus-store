@@ -19,7 +19,7 @@ export const FALLBACK_LOOKBOOK_COLLECTION = [
     code: "TERRA ROSSA",
     title: "TERRA ROSSA",
     subtitle: "3L Waxed Shell · Scoria Cargo · Cruda",
-    image: "/static/assets/images/look-01-terra-rossa.png",
+    image: "/static/assets/images/look-01-terra-rossa.webp",
     collection_code: "LOT-004",
     collection_title: "SUTURA",
     slugs: [
@@ -35,7 +35,7 @@ export const FALLBACK_LOOKBOOK_COLLECTION = [
     code: "NOCTIS",
     title: "NOCTIS",
     subtitle: "Cenere 800FP · Radix 35L",
-    image: "/static/assets/images/look-02-noctis-flash.png",
+    image: "/static/assets/images/look-02-noctis-flash.webp",
     collection_code: "LOT-004",
     collection_title: "SUTURA",
     slugs: ["cenere-down-parka", "radix-35l-pack"],
@@ -46,7 +46,7 @@ export const FALLBACK_LOOKBOOK_COLLECTION = [
     code: "CAM 08/09",
     title: "CAM 08/09",
     subtitle: "Specimen 3M · Nightwalk",
-    image: "/static/assets/images/look-03-trailcam.png",
+    image: "/static/assets/images/look-03-trailcam.webp",
     collection_code: "LOT-004",
     collection_title: "SUTURA",
     slugs: ["specimen-reflect-shell", "nightwalk-tech-pants", "stratum-rib-hood"],
@@ -57,7 +57,7 @@ export const FALLBACK_LOOKBOOK_COLLECTION = [
     code: "RIDGE",
     title: "RIDGE",
     subtitle: "Oxidized Knit · Basalt 14oz · Solum",
-    image: "/static/assets/images/look-04-ridge-2004.png",
+    image: "/static/assets/images/look-04-ridge-2004.webp",
     collection_code: "LOT-004",
     collection_title: "SUTURA",
     slugs: [
@@ -73,7 +73,7 @@ export const FALLBACK_LOOKBOOK_COLLECTION = [
     code: "LIMESTONE",
     title: "LIMESTONE",
     subtitle: "Raw Rib Linen · Scoria · Solum",
-    image: "/static/assets/images/look-05-limestone.png",
+    image: "/static/assets/images/look-05-limestone.webp",
     collection_code: "LOT-004",
     collection_title: "SUTURA",
     slugs: ["raw-rib-tank", "scoria-cargo-pants", "solum-lug-boots"],
@@ -84,7 +84,7 @@ export const FALLBACK_LOOKBOOK_COLLECTION = [
     code: "ATELIER",
     title: "ATELIER",
     subtitle: "Dry Wool · Pinstripe · Basalt",
-    image: "/static/assets/images/look-06-atelier-flash.png",
+    image: "/static/assets/images/look-06-atelier-flash.webp",
     collection_code: "LOT-004",
     collection_title: "SUTURA",
     slugs: [
@@ -108,7 +108,7 @@ function getActiveLookbooks() {
       code: item.code || item.title || `LOOK ${idx + 1}`,
       title: item.title || item.code || `LOOK ${idx + 1}`,
       subtitle: item.subtitle || "",
-      image: item.image_url || item.image || "/static/assets/images/look-01-terra-rossa.png",
+      image: item.image_url || item.image || "/static/assets/images/look-01-terra-rossa.webp",
       collection_code: item.collection_code || "",
       collection_title: item.collection_title || "",
       collection_slug: item.collection_slug || "",
@@ -141,7 +141,7 @@ function createPendingPlate(code, title, hint) {
 function createSafeImage(src, alt, className, fallbackCode, fallbackTitle) {
   const img = el("img", {
     className,
-    attrs: { src, alt, loading: "lazy" },
+    attrs: { src, alt, loading: "lazy", decoding: "async" },
   });
   img.addEventListener("error", () => {
     const parent = img.parentElement;

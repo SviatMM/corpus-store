@@ -16,21 +16,21 @@ const STORAGE_KEYS = {
 };
 
 export const SLUG_IMAGE_MAP = {
-  "terroni-shell-anorak": "/static/assets/images/ct-terroni-shell.png",
-  "scoria-cargo-pants": "/static/assets/images/ct-scoria-cargo.png",
-  "cruda-stripe-oversuit": "/static/assets/images/ct-cruda-suit.png",
-  "stratum-rib-hood": "/static/assets/images/ct-stratum-hood.png",
-  "cenere-down-parka": "/static/assets/images/ct-cenere-parka.png",
-  "radix-35l-pack": "/static/assets/images/ct-radix-pack.png",
-  "specimen-reflect-shell": "/static/assets/images/ct-specimen-shell.png",
-  "nightwalk-tech-pants": "/static/assets/images/ct-nightwalk-pants.png",
-  "oxidized-knit-longsleeve": "/static/assets/images/ct-oxidized-knit.png",
-  "basalt-wide-zip-denim": "/static/assets/images/ct-basalt-denim.png",
-  "terra-messenger-bag": "/static/assets/images/ct-terra-bag.png",
-  "solum-lug-boots": "/static/assets/images/ct-solum-boots.png",
-  "raw-rib-tank": "/static/assets/images/ct-raw-tank.png",
-  "archivio-tailored-coat": "/static/assets/images/ct-archivio-coat.png",
-  "pinstripe-wide-trousers": "/static/assets/images/ct-pinstripe-trousers.png",
+  "terroni-shell-anorak": "/static/assets/images/ct-terroni-shell.webp",
+  "scoria-cargo-pants": "/static/assets/images/ct-scoria-cargo.webp",
+  "cruda-stripe-oversuit": "/static/assets/images/ct-cruda-suit.webp",
+  "stratum-rib-hood": "/static/assets/images/ct-stratum-hood.webp",
+  "cenere-down-parka": "/static/assets/images/ct-cenere-parka.webp",
+  "radix-35l-pack": "/static/assets/images/ct-radix-pack.webp",
+  "specimen-reflect-shell": "/static/assets/images/ct-specimen-shell.webp",
+  "nightwalk-tech-pants": "/static/assets/images/ct-nightwalk-pants.webp",
+  "oxidized-knit-longsleeve": "/static/assets/images/ct-oxidized-knit.webp",
+  "basalt-wide-zip-denim": "/static/assets/images/ct-basalt-denim.webp",
+  "terra-messenger-bag": "/static/assets/images/ct-terra-bag.webp",
+  "solum-lug-boots": "/static/assets/images/ct-solum-boots.webp",
+  "raw-rib-tank": "/static/assets/images/ct-raw-tank.webp",
+  "archivio-tailored-coat": "/static/assets/images/ct-archivio-coat.webp",
+  "pinstripe-wide-trousers": "/static/assets/images/ct-pinstripe-trousers.webp",
 };
 
 export const ORDER_STATUS_META = {
@@ -200,6 +200,11 @@ export const state = {
   activeProductId: null,
   activeVariantId: null,
   searchQuery: "",
+  publicConfig: {
+    bankPublicUrl: "",
+    crmPublicUrl: "",
+    storePublicUrl: "",
+  },
 };
 
 export function isAdminUser(user = state.user) {
@@ -354,7 +359,7 @@ function isLocalMediaPath(url) {
 }
 
 export function resolveProductImage(product) {
-  if (!product) return "/static/assets/images/ct-terroni-shell.png";
+  if (!product) return "/static/assets/images/ct-terroni-shell.webp";
   if (isLocalMediaPath(product.primary_image)) {
     return product.primary_image;
   }
@@ -370,11 +375,27 @@ export function resolveProductImage(product) {
   if (product.slug && SLUG_IMAGE_MAP[product.slug]) {
     return SLUG_IMAGE_MAP[product.slug];
   }
-  return "/static/assets/images/ct-terroni-shell.png";
+  return "/static/assets/images/ct-terroni-shell.webp";
 }
 
 export function isSafeHttpUrl(url) {
   return typeof url === "string" && /^https?:\/\//i.test(url.trim());
+}
+
+export function getBankPublicUrl() {
+  const configured = (state.publicConfig?.bankPublicUrl || "").trim().replace(/\/+$/, "");
+  if (configured && isSafeHttpUrl(configured)) return configured;
+  const proto = window.location.protocol === "https:" ? "https:" : "http:";
+  const host = window.location.hostname || "localhost";
+  return `${proto}//${host}:8101`;
+}
+
+export function getCrmPublicUrl() {
+  const configured = (state.publicConfig?.crmPublicUrl || "").trim().replace(/\/+$/, "");
+  if (configured && isSafeHttpUrl(configured)) return configured;
+  const proto = window.location.protocol === "https:" ? "https:" : "http:";
+  const host = window.location.hostname || "localhost";
+  return `${proto}//${host}:8102`;
 }
 
 export function findProductById(productId) {

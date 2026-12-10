@@ -1,6 +1,7 @@
 """Точка входу FastAPI-застосунку CORPUS TERRAE (модульний моноліт)."""
 
 import logging
+import mimetypes
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -13,9 +14,19 @@ from starlette.concurrency import run_in_threadpool
 
 from core import config as app_config
 from core.exceptions import StoreError
+from core.request_context import (
+    reset_request_context,
+    sanitize_request_id,
+    set_request_context,
+)
 from db.connection import check_db_connection, close_db_pool
 from db.seed import init_db
 from routers import ALL_ROUTERS
+from schemas.responses import HealthResponse, PublicConfigResponse
+
+# Явно реєструємо сучасні веб-формати зображень для slim Linux-контейнерів (nosniff)
+mimetypes.add_type("image/webp", ".webp")
+mimetypes.add_type("image/avif", ".avif")
 
 STATIC_DIR = Path(__file__).parent / "static"
 http_logger = logging.getLogger("corpus.http")
@@ -80,13 +91,19 @@ def create_app() -> FastAPI:
 
     @application.middleware("http")
     async def attach_security_headers(request: Request, call_next):
-        """Додати HTTP-заголовки безпеки й опційно залогувати тривалість API-запиту."""
-        # 1. Заміряємо час обробки й пропускаємо запит далі до роутерів
+        """Прокинути X-Request-ID, додати заголовки безпеки й залогувати HTTP-запит."""
+        # 1. Валідуємо або генеруємо X-Request-ID і фіксуємо ContextVar запиту
+        req_id = sanitize_request_id(request.headers.get("X-Request-ID"))
+        client_ip = request.client.host if request.client else None
+        ctx_tokens = set_request_context(req_id, client_ip)
         started = time.perf_counter()
-        response = await call_next(request)
+        try:
+            response = await call_next(request)
+        finally:
+            reset_request_context(ctx_tokens)
         elapsed_ms = (time.perf_counter() - started) * 1000.0
 
-        # 2. Якщо увімкнено LOG_SQL=1 — друкуємо структурований HTTP-лог для API
+        # 2. Якщо увімкнено LOG_SQL=1 — друкуємо структурований HTTP-лог із req_id
         path = request.url.path
         if (
             app_config.settings.log_sql
@@ -94,14 +111,16 @@ def create_app() -> FastAPI:
             and path != "/api/v1/health"
         ):
             http_logger.info(
-                "[HTTP] %s %s -> %s (%.1fms)",
+                "[HTTP] [req=%s] %s %s -> %s (%.1fms)",
+                req_id,
                 request.method,
                 path,
                 response.status_code,
                 elapsed_ms,
             )
 
-        # 3. Встановлюємо захисні заголовки проти MIME-sniffing, clickjacking, XSS, MITM
+        # 3. Встановлюємо X-Request-ID та захисні заголовки проти XSS/clickjacking/MITM
+        response.headers["X-Request-ID"] = req_id
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
         response.headers.setdefault("X-Frame-Options", "DENY")
         response.headers.setdefault(
@@ -125,7 +144,11 @@ def create_app() -> FastAPI:
     for router_obj in ALL_ROUTERS:
         application.include_router(router_obj)
 
-    @application.get("/api/v1/health", tags=["system"])
+    @application.get(
+        "/api/v1/health",
+        tags=["system"],
+        response_model=HealthResponse,
+    )
     def health_route() -> JSONResponse:
         """Перевірити працездатність API та живе підключення до PostgreSQL."""
         # 1. Виконуємо легкий запит SELECT 1 до PostgreSQL
@@ -143,6 +166,19 @@ def create_app() -> FastAPI:
             status_code=503,
             content={"status": "error", "db": "disconnected"},
         )
+
+    @application.get(
+        "/api/v1/config",
+        tags=["system"],
+        response_model=PublicConfigResponse,
+    )
+    def public_config_route() -> dict[str, str]:
+        """Повернути публічні URL-адреси суміжних сервісів (BANK/CRM/STORE)."""
+        return {
+            "bank_public_url": app_config.settings.bank_public_url,
+            "crm_public_url": app_config.settings.crm_public_url,
+            "store_public_url": app_config.settings.store_public_url,
+        }
 
     @application.get("/")
     def store_app() -> FileResponse:

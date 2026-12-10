@@ -115,6 +115,11 @@ async function request(path, options = {}) {
 }
 
 export const api = {
+  // --- Public Runtime Config & Health ---
+  getPublicConfig() {
+    return request("/api/v1/config");
+  },
+
   // --- Auth & Addresses ---
   login(email, password) {
     return request("/api/v1/auth/login", {

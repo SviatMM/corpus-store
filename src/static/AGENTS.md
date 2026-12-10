@@ -38,7 +38,7 @@
 
 ## 4. Локальні асети (`/static/assets/`)
 - Відео-гейт: `/static/assets/video/ascent-night.mp4`
-- Логотип SUTURA: `sutura-logo.svg`, `sutura-logo.png`
-- 6 lookbook-сцен: `look-01-terra-rossa.png` .. `look-06-atelier-flash.png`
-- 15 студійних фото: `ct-*.png`
+- Логотип SUTURA: `sutura-logo.svg`, `sutura-logo.webp`
+- 6 lookbook-сцен: `look-01-terra-rossa.webp` .. `look-06-atelier-flash.webp`
+- 15 студійних фото: `ct-*.webp`
 - Промокоди: `CORPUS10` (-10% від 2 000), `SUTURA500` (-500 грн від 4 000), `LOT004` (-15% від 10 000), `TERRAE1000` (-1 000 грн від 15 000).

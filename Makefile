@@ -5,7 +5,7 @@
 
 .DEFAULT_GOAL := help
 
-.PHONY: help dev seed seed-demo migrate lint format test bank-notify
+.PHONY: help dev seed seed-demo migrate alembic-current alembic-stamp lint format test bank-notify
 
 help: ## Показати список доступних команд corpus-store
 	@echo "CORPUS STORE (v0.7.0) — доступні команди:"
@@ -25,6 +25,12 @@ seed-demo: ## Згенерувати 35 українських покупців 
 
 migrate: seed ## Застосувати схему, сідінг і ролі найменших привілеїв (corpus_app / corpus_readonly)
 	PYTHONPATH=src uv run python -c "from pathlib import Path; from db.connection import get_connection; sql_text = Path('src/db/roles.sql').read_text(encoding='utf-8'); conn = get_connection(); conn.execute(sql_text); conn.commit(); conn.close(); print('OK: ролі corpus_app та corpus_readonly застосовано.')"
+
+alembic-current: ## Показати поточну ревізію Alembic у store_db
+	uv run alembic current
+
+alembic-stamp: ## Позначити існуючу БД store_db на baseline-ревізії 0001_baseline
+	uv run alembic stamp 0001_baseline
 
 lint: ## Перевірити стиль і форматування коду через ruff
 	uv run ruff check
