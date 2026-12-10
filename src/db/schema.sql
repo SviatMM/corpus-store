@@ -1,5 +1,5 @@
 -- Фізична схема БД магазину CORPUS TERRAE (PostgreSQL 18 · 3NF)
--- 29 сутностей у 5 доменах (1:1 із логічною ER-діаграмою в FigJam) + 36 індексів
+-- 32 сутності у 5 доменах (1:1 із логічною ER-діаграмою в FigJam) + 40 індексів
 -- Defense in Depth: 100% іменовані CHECK-обмеження (chk_*), синхронізовані з Pydantic DTO (src/schemas/)
 -- Склад (Київ-Хаб) + 4 фізичні простори (Київ, Львів, Одеса, Харків)
 -- Постачальники з Китаю та Бангладешу + 3NF RBAC (roles -> users) + Audit Logs + Order Status History
@@ -206,7 +206,7 @@ CREATE TABLE IF NOT EXISTS audit_logs (
 );
 
 -- ============================================================================
--- ДОМЕН 2 · КАТАЛОГ, КОЛЕКЦІЇ (M:N), LOOKBOOK І PIM-СТУДІЯ (8 таблиць)
+-- ДОМЕН 2 · КАТАЛОГ, КОЛЕКЦІЇ (M:N), LOOKBOOK, ПОШАРОВІ ОБРАЗИ І PIM-СТУДІЯ (10 таблиць)
 -- ============================================================================
 
 CREATE TABLE IF NOT EXISTS categories (
@@ -363,6 +363,58 @@ CREATE TABLE IF NOT EXISTS lookbook_products (
     product_id BIGINT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
     sort_order INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (lookbook_id, product_id)
+);
+
+CREATE TABLE IF NOT EXISTS lookbook_subjects (
+    id BIGSERIAL PRIMARY KEY,
+    lookbook_id BIGINT NOT NULL REFERENCES lookbooks(id) ON DELETE CASCADE,
+    code TEXT NOT NULL
+        CONSTRAINT chk_lookbook_subjects_code CHECK (
+            btrim(code) <> '' AND char_length(code) BETWEEN 2 AND 40
+        ),
+    title TEXT NOT NULL
+        CONSTRAINT chk_lookbook_subjects_title CHECK (
+            btrim(title) <> '' AND char_length(title) <= 160
+        ),
+    portrait_image_url TEXT NOT NULL
+        CONSTRAINT chk_lookbook_subjects_portrait_url CHECK (
+            char_length(portrait_image_url) BETWEEN 1 AND 500
+            AND (
+                portrait_image_url LIKE '/static/%'
+                OR portrait_image_url LIKE 'https://%'
+            )
+        ),
+    hotspot_x NUMERIC(5, 2) NOT NULL
+        CONSTRAINT chk_lookbook_subjects_hotspot_x CHECK (hotspot_x BETWEEN 0 AND 100),
+    hotspot_y NUMERIC(5, 2) NOT NULL
+        CONSTRAINT chk_lookbook_subjects_hotspot_y CHECK (hotspot_y BETWEEN 0 AND 100),
+    zoom_scale NUMERIC(3, 2) NOT NULL DEFAULT 1.25
+        CONSTRAINT chk_lookbook_subjects_zoom_scale CHECK (zoom_scale BETWEEN 1.00 AND 3.00),
+    sort_order INTEGER NOT NULL DEFAULT 0
+        CONSTRAINT chk_lookbook_subjects_sort_order CHECK (sort_order >= 0),
+    UNIQUE (lookbook_id, code)
+);
+
+CREATE TABLE IF NOT EXISTS lookbook_subject_items (
+    id BIGSERIAL PRIMARY KEY,
+    subject_id BIGINT NOT NULL REFERENCES lookbook_subjects(id) ON DELETE CASCADE,
+    product_id BIGINT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+    layer_group TEXT NOT NULL
+        CONSTRAINT chk_lookbook_subject_items_layer_group CHECK (
+            layer_group IN (
+                'base',
+                'mid',
+                'shell',
+                'insulation',
+                'footwear',
+                'accessories'
+            )
+        ),
+    layer_order INTEGER NOT NULL DEFAULT 0
+        CONSTRAINT chk_lookbook_subject_items_layer_order CHECK (layer_order >= 0),
+    layer_note TEXT NOT NULL DEFAULT ''
+        CONSTRAINT chk_lookbook_subject_items_layer_note CHECK (char_length(layer_note) <= 240),
+    UNIQUE (subject_id, product_id)
 );
 
 -- ============================================================================
@@ -845,7 +897,17 @@ BEGIN
             ('fiscal_receipts', 'chk_fiscal_status', $c$status IN ('pending', 'issued', 'failed')$c$),
             ('outbox_events', 'chk_outbox_status', $c$status IN ('pending', 'published', 'failed')$c$),
             ('outbox_events', 'chk_outbox_attempts', $c$attempts >= 0 AND attempts <= 20$c$),
-            ('outbox_events', 'chk_outbox_last_error', $c$last_error IS NULL OR char_length(last_error) <= 1000$c$)
+            ('outbox_events', 'chk_outbox_last_error', $c$last_error IS NULL OR char_length(last_error) <= 1000$c$),
+            ('lookbook_subjects', 'chk_lookbook_subjects_code', $c$btrim(code) <> '' AND char_length(code) BETWEEN 2 AND 40$c$),
+            ('lookbook_subjects', 'chk_lookbook_subjects_title', $c$btrim(title) <> '' AND char_length(title) <= 160$c$),
+            ('lookbook_subjects', 'chk_lookbook_subjects_portrait_url', $c$char_length(portrait_image_url) BETWEEN 1 AND 500 AND (portrait_image_url LIKE '/static/%' OR portrait_image_url LIKE 'https://%')$c$),
+            ('lookbook_subjects', 'chk_lookbook_subjects_hotspot_x', $c$hotspot_x BETWEEN 0 AND 100$c$),
+            ('lookbook_subjects', 'chk_lookbook_subjects_hotspot_y', $c$hotspot_y BETWEEN 0 AND 100$c$),
+            ('lookbook_subjects', 'chk_lookbook_subjects_zoom_scale', $c$zoom_scale BETWEEN 1.00 AND 3.00$c$),
+            ('lookbook_subjects', 'chk_lookbook_subjects_sort_order', $c$sort_order >= 0$c$),
+            ('lookbook_subject_items', 'chk_lookbook_subject_items_layer_group', $c$layer_group IN ('base', 'mid', 'shell', 'insulation', 'footwear', 'accessories')$c$),
+            ('lookbook_subject_items', 'chk_lookbook_subject_items_layer_order', $c$layer_order >= 0$c$),
+            ('lookbook_subject_items', 'chk_lookbook_subject_items_layer_note', $c$char_length(layer_note) <= 240$c$)
         ) AS t(tbl, cname, expr)
     LOOP
         IF NOT EXISTS (
@@ -882,7 +944,7 @@ END
 $$;
 
 -- ============================================================================
--- ІНДЕКСИ ДЛЯ ШВИДКОГО ПОШУКУ ТА ПРОДАКШЕН-ЗАПИТІВ (36 індексів)
+-- ІНДЕКСИ ДЛЯ ШВИДКОГО ПОШУКУ ТА ПРОДАКШЕН-ЗАПИТІВ (40 індексів)
 -- ============================================================================
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email_lower ON users (LOWER(email));
@@ -907,6 +969,12 @@ CREATE INDEX IF NOT EXISTS idx_lookbooks_collection_sort
     ON lookbooks (collection_id, sort_order, id);
 CREATE INDEX IF NOT EXISTS idx_lookbook_products_product
     ON lookbook_products (product_id);
+CREATE INDEX IF NOT EXISTS idx_lookbook_subjects_lookbook_sort
+    ON lookbook_subjects (lookbook_id, sort_order, id);
+CREATE INDEX IF NOT EXISTS idx_lookbook_subject_items_subject_order
+    ON lookbook_subject_items (subject_id, layer_order, id);
+CREATE INDEX IF NOT EXISTS idx_lookbook_subject_items_product
+    ON lookbook_subject_items (product_id);
 CREATE INDEX IF NOT EXISTS idx_inventory_variant ON inventory (variant_id);
 CREATE INDEX IF NOT EXISTS idx_inventory_low_stock
     ON inventory (location_id, variant_id)

@@ -195,6 +195,7 @@ export const state = {
   activeOverlay: null, // 'search' | 'product' | 'look' | 'cart' | 'account' | 'checkout' | null
   overlayStack: [],
   activeLookId: null,
+  activeLookSubjectId: null,
   activeAccountTab: "orders", // 'orders' | 'wishlist' | 'profile' | 'staff' | 'studio'
   authMode: "login", // 'login' | 'register'
   activeProductId: null,

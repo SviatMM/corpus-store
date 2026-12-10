@@ -1,10 +1,10 @@
-"""Репозиторій живого моніторингу всіх 29 таблиць PostgreSQL і Outbox."""
+"""Репозиторій живого моніторингу всіх 32 таблиць PostgreSQL і Outbox."""
 
 from psycopg import sql
 
 from db.connection import get_connection
 
-ALL_29_TABLES = [
+ALL_TABLES = [
     "roles",
     "locations",
     "users",
@@ -19,6 +19,8 @@ ALL_29_TABLES = [
     "collection_products",
     "lookbooks",
     "lookbook_products",
+    "lookbook_subjects",
+    "lookbook_subject_items",
     "inventory",
     "stock_transfers",
     "suppliers",
@@ -34,17 +36,21 @@ ALL_29_TABLES = [
     "payments",
     "fiscal_receipts",
     "outbox_events",
+    "webhook_processed_events",
 ]
-ALL_26_TABLES = ALL_29_TABLES
-ALL_25_TABLES = ALL_29_TABLES
+ALL_32_TABLES = ALL_TABLES
+ALL_31_TABLES = ALL_TABLES
+ALL_29_TABLES = ALL_TABLES
+ALL_26_TABLES = ALL_TABLES
+ALL_25_TABLES = ALL_TABLES
 
 
 def get_database_stats() -> dict:
-    """Порахувати рядки у всіх 29 фізичних таблицях і останні події outbox_events."""
+    """Порахувати рядки у всіх 32 фізичних таблицях й останні події outbox_events."""
     counts: dict[str, int] = {}
     with get_connection() as conn, conn.cursor() as cur:
-        # 1. Рахуємо кількість записів у кожній із 29 таблиць схеми (psycopg.sql)
-        for table_name in ALL_29_TABLES:
+        # 1. Рахуємо кількість записів у кожній із 32 таблиць схеми (psycopg.sql)
+        for table_name in ALL_TABLES:
             query = sql.SQL("SELECT COUNT(*) AS cnt FROM {}").format(
                 sql.Identifier(table_name)
             )
@@ -73,7 +79,7 @@ def get_database_stats() -> dict:
 
     # 3. Повертаємо повну зведену статистику бази даних
     return {
-        "total_tables": len(ALL_29_TABLES),
+        "total_tables": len(ALL_TABLES),
         "tables": counts,
         "recent_outbox": recent_outbox,
     }

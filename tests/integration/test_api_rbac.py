@@ -241,7 +241,10 @@ def test_manager_store_scope_pos_order_and_admin_access():
             "GET", "/api/v1/db/stats", headers=admin_headers
         )
         assert stats_status == 200
-        assert stats_data["total_tables"] == 29
+        assert stats_data["total_tables"] == 32
+        assert "lookbook_subjects" in stats_data["tables"]
+        assert "lookbook_subject_items" in stats_data["tables"]
+        assert "webhook_processed_events" in stats_data["tables"]
 
         users_status, _, users_data = _asgi_request(
             "GET", "/api/v1/admin/users", headers=admin_headers
@@ -562,17 +565,17 @@ def test_collections_lookbooks_merchandiser_studio_and_media_upload():
     uploaded_file_path: Path | None = None
 
     try:
-        # 1. Публічні колекції, Lookbook і каталог приховують чернетки LOT 005
+        # 1. Публічні колекції та Lookbook показують LOT-004/LOT-005 і ховають чернетки
         col_status, _, col_data = _asgi_request("GET", "/api/v1/collections")
         assert col_status == 200
         pub_col_slugs = [c["slug"] for c in col_data["collections"]]
         assert "lot-004-sutura" in pub_col_slugs
         assert "monolith-essentials" in pub_col_slugs
-        assert "lot-005-basalt" not in pub_col_slugs
+        assert "lot-005-basalt" in pub_col_slugs
 
         lb_status, _, lb_data = _asgi_request("GET", "/api/v1/lookbooks")
         assert lb_status == 200
-        assert len(lb_data["lookbooks"]) == 6
+        assert len(lb_data["lookbooks"]) == 9
         assert lb_data["lookbooks"][0]["index"] == "01"
         assert lb_data["lookbooks"][0]["collection_slug"] == "lot-004-sutura"
         assert len(lb_data["lookbooks"][0]["slugs"]) >= 1
@@ -642,8 +645,9 @@ def test_collections_lookbooks_merchandiser_studio_and_media_upload():
         assert ov_status == 200
         assert any(c["slug"] == "lot-005-basalt" for c in ov_data["collections"])
         assert any(p["slug"] == "obsidian-storm-poncho" for p in ov_data["products"])
-        assert len(ov_data["lookbooks"]) == 6
+        assert len(ov_data["lookbooks"]) == 9
         assert all("product_ids" in lb for lb in ov_data["lookbooks"])
+        assert all("subjects" in lb for lb in ov_data["lookbooks"])
 
         png_bytes = _make_minimal_png_bytes()
         assert len(png_bytes) >= 100

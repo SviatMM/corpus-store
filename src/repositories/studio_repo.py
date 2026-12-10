@@ -12,6 +12,8 @@ from schemas.catalog_studio import (
     StudioCollectionUpdate,
     StudioImageCreate,
     StudioLookbookCreate,
+    StudioLookbookSubjectCreate,
+    StudioLookbookSubjectUpdate,
     StudioLookbookUpdate,
     StudioProductCreate,
     StudioProductUpdate,
@@ -290,7 +292,9 @@ def get_studio_overview() -> dict:
         )
         lb_rows = cur.fetchall()
         lb_products: dict[int, list[dict]] = {row["id"]: [] for row in lb_rows}
+        lb_subjects: dict[int, list[dict]] = {row["id"]: [] for row in lb_rows}
         if lb_rows:
+            lb_ids = list(lb_products.keys())
             cur.execute(
                 """
                 SELECT lp.lookbook_id, p.id AS product_id, p.slug
@@ -299,10 +303,11 @@ def get_studio_overview() -> dict:
                 WHERE lp.lookbook_id = ANY(%s)
                 ORDER BY lp.sort_order, lp.product_id
                 """,
-                (list(lb_products.keys()),),
+                (lb_ids,),
             )
             for link in cur.fetchall():
                 lb_products[link["lookbook_id"]].append(link)
+            lb_subjects = _load_subjects_by_lookbook_ids(cur, lb_ids)
 
         lookbooks = [
             {
@@ -320,6 +325,7 @@ def get_studio_overview() -> dict:
                 "is_active": lb["is_active"],
                 "product_ids": [item["product_id"] for item in lb_products[lb["id"]]],
                 "slugs": [item["slug"] for item in lb_products[lb["id"]]],
+                "subjects": lb_subjects.get(lb["id"], []),
             }
             for lb in lb_rows
         ]
@@ -1234,8 +1240,125 @@ def update_product_variant(
         return variant
 
 
+def _load_subjects_by_lookbook_ids(
+    cur,
+    lookbook_ids: list[int],
+) -> dict[int, list[dict]]:
+    """Пакетно завантажити персонажів і шари Lookbook для Студії без N+1."""
+    # 1. Ініціалізуємо контейнер для кожного lookbook_id
+    subjects_by_lb: dict[int, list[dict]] = {lid: [] for lid in lookbook_ids}
+    if not lookbook_ids:
+        return subjects_by_lb
+
+    # 2. Завантажуємо всіх персонажів lookbook_subjects одним пакетним запитом
+    cur.execute(
+        """
+        SELECT id, lookbook_id, code, title, portrait_image_url,
+               hotspot_x, hotspot_y, zoom_scale, sort_order
+        FROM lookbook_subjects
+        WHERE lookbook_id = ANY(%s)
+        ORDER BY sort_order, id
+        """,
+        (lookbook_ids,),
+    )
+    subject_rows = cur.fetchall()
+    if not subject_rows:
+        return subjects_by_lb
+
+    subject_ids = [int(row["id"]) for row in subject_rows]
+    items_by_subject: dict[int, list[dict]] = {sid: [] for sid in subject_ids}
+
+    # 3. Завантажуємо пошарові товари всіх PIM-статусів та головні фото без N+1
+    cur.execute(
+        """
+        SELECT lsi.id, lsi.subject_id, lsi.product_id,
+               p.slug AS product_slug,
+               p.name AS product_name,
+               p.status AS product_status,
+               lsi.layer_group, lsi.layer_order, lsi.layer_note
+        FROM lookbook_subject_items lsi
+        JOIN products p ON p.id = lsi.product_id
+        WHERE lsi.subject_id = ANY(%s)
+        ORDER BY lsi.layer_order, lsi.id
+        """,
+        (subject_ids,),
+    )
+    item_rows = cur.fetchall()
+    product_ids = list({int(row["product_id"]) for row in item_rows})
+
+    primary_img_by_prod: dict[int, str] = {}
+    if product_ids:
+        cur.execute(
+            """
+            SELECT DISTINCT ON (product_id) product_id, url
+            FROM product_images
+            WHERE product_id = ANY(%s)
+            ORDER BY product_id, is_primary DESC, sort_order, id
+            """,
+            (product_ids,),
+        )
+        for img_row in cur.fetchall():
+            primary_img_by_prod[int(img_row["product_id"])] = img_row["url"]
+
+    for item in item_rows:
+        pid = int(item["product_id"])
+        items_by_subject[int(item["subject_id"])].append(
+            {
+                "id": int(item["id"]),
+                "product_id": pid,
+                "product_slug": item["product_slug"],
+                "product_name": item["product_name"],
+                "product_status": item["product_status"],
+                "image_url": primary_img_by_prod.get(pid),
+                "layer_group": item["layer_group"],
+                "layer_order": int(item["layer_order"]),
+                "layer_note": item["layer_note"],
+            }
+        )
+
+    # 4. Збираємо структуру персонажів у порядку sort_order
+    for subj in subject_rows:
+        sid = int(subj["id"])
+        subjects_by_lb[int(subj["lookbook_id"])].append(
+            {
+                "id": sid,
+                "lookbook_id": int(subj["lookbook_id"]),
+                "code": subj["code"],
+                "title": subj["title"],
+                "portrait_image_url": subj["portrait_image_url"],
+                "hotspot_x": float(subj["hotspot_x"]),
+                "hotspot_y": float(subj["hotspot_y"]),
+                "zoom_scale": float(subj["zoom_scale"]),
+                "sort_order": int(subj["sort_order"]),
+                "items": items_by_subject.get(sid, []),
+            }
+        )
+    return subjects_by_lb
+
+
+def _load_lookbook_subject_by_id(cur, subject_id: int) -> dict:
+    """Завантажити повну картку одного персонажа Lookbook із пошаровими товарами."""
+    # 1. Знаходимо lookbook_id для цільового персонажа
+    cur.execute(
+        "SELECT id, lookbook_id FROM lookbook_subjects WHERE id = %s",
+        (subject_id,),
+    )
+    row = cur.fetchone()
+    if row is None:
+        raise NotFoundError("Персонажа Lookbook не знайдено")
+
+    # 2. Завантажуємо пакетно персонажів сцени й повертаємо потрібний запис
+    subjects = _load_subjects_by_lookbook_ids(cur, [int(row["lookbook_id"])]).get(
+        int(row["lookbook_id"]), []
+    )
+    for subj in subjects:
+        if subj["id"] == subject_id:
+            return subj
+    raise NotFoundError("Персонажа Lookbook не знайдено")
+
+
 def _load_lookbook_by_id(cur, lookbook_id: int) -> dict:
-    """Завантажити повну картку одного образу Lookbook із прив'язаними моделями."""
+    """Завантажити повну картку одного образу Lookbook із моделями й персонажами."""
     # 1. Завантажуємо заголовок образу Lookbook разом із даними колекції
     cur.execute(
         """
@@ -1255,7 +1378,7 @@ def _load_lookbook_by_id(cur, lookbook_id: int) -> dict:
     if lb is None:
         raise NotFoundError("Образ Lookbook не знайдено")
 
-    # 2. Завантажуємо M:N моделі образу в порядку sort_order
+    # 2. Завантажуємо M:N моделі образу й інтерактивних персонажів із шарами
     cur.execute(
         """
         SELECT p.id AS product_id, p.slug
@@ -1267,6 +1390,7 @@ def _load_lookbook_by_id(cur, lookbook_id: int) -> dict:
         (lookbook_id,),
     )
     linked = cur.fetchall()
+    subjects = _load_subjects_by_lookbook_ids(cur, [lookbook_id]).get(lookbook_id, [])
     return {
         "id": lb["id"],
         "collection_id": lb["collection_id"],
@@ -1282,6 +1406,7 @@ def _load_lookbook_by_id(cur, lookbook_id: int) -> dict:
         "is_active": lb["is_active"],
         "product_ids": [item["product_id"] for item in linked],
         "slugs": [item["slug"] for item in linked],
+        "subjects": subjects,
     }
 
 
@@ -1490,3 +1615,337 @@ def update_lookbook(
             return _load_lookbook_by_id(cur, lookbook_id)
     except psycopg.errors.UniqueViolation as err:
         raise ConflictError("Образ Lookbook із таким кодом уже існує") from err
+
+
+def create_lookbook_subject(
+    lookbook_id: int,
+    req: StudioLookbookSubjectCreate,
+    *,
+    actor: dict | None = None,
+) -> dict:
+    """Створити інтерактивного персонажа Lookbook із хотспотом, шарами й аудитом."""
+    is_admin = actor is None or actor.get("role") == "admin"
+    try:
+        with get_connection() as conn, conn.transaction(), conn.cursor() as cur:
+            # 1. Блокуємо батьківський Lookbook FOR UPDATE і перевіряємо RBAC колекції
+            cur.execute(
+                """
+                SELECT lb.id, lb.code, c.status AS collection_status
+                FROM lookbooks lb
+                JOIN collections c ON c.id = lb.collection_id
+                WHERE lb.id = %s
+                FOR UPDATE OF lb
+                """,
+                (lookbook_id,),
+            )
+            parent_lb = cur.fetchone()
+            if parent_lb is None:
+                raise NotFoundError("Образ Lookbook не знайдено")
+            if not is_admin and parent_lb["collection_status"] in (
+                "published",
+                "archived",
+            ):
+                raise ForbiddenError(
+                    "Додавати персонажів до опублікованого Lookbook "
+                    "може лише адміністратор"
+                )
+
+            # 2. Перевіряємо існування всіх товарів у переданих шарах
+            if req.items:
+                item_pids = [item.product_id for item in req.items]
+                cur.execute(
+                    "SELECT id FROM products WHERE id = ANY(%s)",
+                    (item_pids,),
+                )
+                found_ids = {int(row["id"]) for row in cur.fetchall()}
+                if len(found_ids) != len(item_pids):
+                    raise NotFoundError("Один або кілька обраних товарів не знайдено")
+
+            # 3. Визначаємо sort_order і створюємо персонажа в lookbook_subjects
+            if "sort_order" in req.model_fields_set:
+                sort_order = req.sort_order
+            else:
+                cur.execute(
+                    """
+                    SELECT COALESCE(MAX(sort_order), 0) + 1 AS next_ord
+                    FROM lookbook_subjects
+                    WHERE lookbook_id = %s
+                    """,
+                    (lookbook_id,),
+                )
+                sort_order = int(cur.fetchone()["next_ord"])
+
+            cur.execute(
+                """
+                INSERT INTO lookbook_subjects (
+                    lookbook_id, code, title, portrait_image_url,
+                    hotspot_x, hotspot_y, zoom_scale, sort_order
+                )
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                RETURNING id
+                """,
+                (
+                    lookbook_id,
+                    req.code,
+                    req.title,
+                    req.portrait_image_url,
+                    req.hotspot_x,
+                    req.hotspot_y,
+                    req.zoom_scale,
+                    sort_order,
+                ),
+            )
+            subject_id = int(cur.fetchone()["id"])
+
+            # 4. Зберігаємо пошарові елементи персонажа у lookbook_subject_items
+            for item in req.items:
+                cur.execute(
+                    """
+                    INSERT INTO lookbook_subject_items (
+                        subject_id, product_id, layer_group, layer_order, layer_note
+                    )
+                    VALUES (%s, %s, %s, %s, %s)
+                    """,
+                    (
+                        subject_id,
+                        item.product_id,
+                        item.layer_group,
+                        item.layer_order,
+                        item.layer_note,
+                    ),
+                )
+
+            # 5. Записуємо дію в audit_logs і повертаємо свіжу картку персонажа
+            record_audit_log(
+                cur,
+                actor_user_id=actor["id"] if actor else None,
+                actor_role=actor.get("role") if actor else None,
+                action="lookbook_subject.create",
+                entity_type="lookbook_subject",
+                entity_id=subject_id,
+                before_state=None,
+                after_state={
+                    "lookbook_id": lookbook_id,
+                    "code": req.code,
+                    "title": req.title,
+                    "hotspot_x": req.hotspot_x,
+                    "hotspot_y": req.hotspot_y,
+                    "zoom_scale": req.zoom_scale,
+                    "items_count": len(req.items),
+                },
+            )
+            return _load_lookbook_subject_by_id(cur, subject_id)
+    except psycopg.errors.UniqueViolation as err:
+        raise ConflictError(
+            "Персонаж із таким кодом уже існує в цьому образі Lookbook"
+        ) from err
+
+
+def update_lookbook_subject(
+    subject_id: int,
+    req: StudioLookbookSubjectUpdate,
+    *,
+    actor: dict | None = None,
+) -> dict:
+    """Оновити метадані, хотспот і пошаровий склад персонажа Lookbook під RBAC."""
+    is_admin = actor is None or actor.get("role") == "admin"
+    try:
+        with get_connection() as conn, conn.transaction(), conn.cursor() as cur:
+            # 1. Блокуємо персонажа FOR UPDATE і перевіряємо статус колекції
+            cur.execute(
+                """
+                SELECT ls.id, ls.lookbook_id, ls.code, ls.title,
+                       ls.portrait_image_url, ls.hotspot_x, ls.hotspot_y,
+                       ls.zoom_scale, ls.sort_order,
+                       c.status AS collection_status
+                FROM lookbook_subjects ls
+                JOIN lookbooks lb ON lb.id = ls.lookbook_id
+                JOIN collections c ON c.id = lb.collection_id
+                WHERE ls.id = %s
+                FOR UPDATE OF ls
+                """,
+                (subject_id,),
+            )
+            existing = cur.fetchone()
+            if existing is None:
+                raise NotFoundError("Персонажа Lookbook не знайдено")
+
+            if not is_admin and existing["collection_status"] in (
+                "published",
+                "archived",
+            ):
+                raise ForbiddenError(
+                    "Редагувати персонажа опублікованого Lookbook "
+                    "може лише адміністратор"
+                )
+
+            # 2. Обчислюємо нові поля та оновлюємо рядок lookbook_subjects
+            new_code = req.code if req.code is not None else existing["code"]
+            new_title = req.title if req.title is not None else existing["title"]
+            new_portrait = (
+                req.portrait_image_url
+                if req.portrait_image_url is not None
+                else existing["portrait_image_url"]
+            )
+            new_hx = (
+                req.hotspot_x if req.hotspot_x is not None else existing["hotspot_x"]
+            )
+            new_hy = (
+                req.hotspot_y if req.hotspot_y is not None else existing["hotspot_y"]
+            )
+            new_zoom = (
+                req.zoom_scale if req.zoom_scale is not None else existing["zoom_scale"]
+            )
+            new_sort = (
+                req.sort_order if req.sort_order is not None else existing["sort_order"]
+            )
+
+            cur.execute(
+                """
+                UPDATE lookbook_subjects
+                SET code = %s,
+                    title = %s,
+                    portrait_image_url = %s,
+                    hotspot_x = %s,
+                    hotspot_y = %s,
+                    zoom_scale = %s,
+                    sort_order = %s
+                WHERE id = %s
+                """,
+                (
+                    new_code,
+                    new_title,
+                    new_portrait,
+                    new_hx,
+                    new_hy,
+                    new_zoom,
+                    new_sort,
+                    subject_id,
+                ),
+            )
+
+            # 3. Якщо передано items — атомарно замінюємо склад lookbook_subject_items
+            if req.items is not None:
+                if req.items:
+                    item_pids = [item.product_id for item in req.items]
+                    cur.execute(
+                        "SELECT id FROM products WHERE id = ANY(%s)",
+                        (item_pids,),
+                    )
+                    found_ids = {int(row["id"]) for row in cur.fetchall()}
+                    if len(found_ids) != len(item_pids):
+                        raise NotFoundError(
+                            "Один або кілька обраних товарів не знайдено"
+                        )
+
+                cur.execute(
+                    "DELETE FROM lookbook_subject_items WHERE subject_id = %s",
+                    (subject_id,),
+                )
+                for item in req.items:
+                    cur.execute(
+                        """
+                        INSERT INTO lookbook_subject_items (
+                            subject_id, product_id, layer_group, layer_order, layer_note
+                        )
+                        VALUES (%s, %s, %s, %s, %s)
+                        """,
+                        (
+                            subject_id,
+                            item.product_id,
+                            item.layer_group,
+                            item.layer_order,
+                            item.layer_note,
+                        ),
+                    )
+
+            # 4. Фіксуємо мутацію в audit_logs і повертаємо оновленого персонажа
+            record_audit_log(
+                cur,
+                actor_user_id=actor["id"] if actor else None,
+                actor_role=actor.get("role") if actor else None,
+                action="lookbook_subject.update",
+                entity_type="lookbook_subject",
+                entity_id=subject_id,
+                before_state={
+                    "code": existing["code"],
+                    "title": existing["title"],
+                    "hotspot_x": existing["hotspot_x"],
+                    "hotspot_y": existing["hotspot_y"],
+                    "zoom_scale": existing["zoom_scale"],
+                },
+                after_state={
+                    "code": new_code,
+                    "title": new_title,
+                    "hotspot_x": new_hx,
+                    "hotspot_y": new_hy,
+                    "zoom_scale": new_zoom,
+                    "items_replaced": req.items is not None,
+                },
+            )
+            return _load_lookbook_subject_by_id(cur, subject_id)
+    except psycopg.errors.UniqueViolation as err:
+        raise ConflictError(
+            "Персонаж із таким кодом уже існує в цьому образі Lookbook"
+        ) from err
+
+
+def delete_lookbook_subject(
+    subject_id: int,
+    *,
+    actor: dict | None = None,
+) -> dict:
+    """Видалити персонажа Lookbook (із каскадом шарів) із перевіркою RBAC й аудитом."""
+    is_admin = actor is None or actor.get("role") == "admin"
+    with get_connection() as conn, conn.transaction(), conn.cursor() as cur:
+        # 1. Блокуємо персонажа FOR UPDATE і перевіряємо RBAC батьківської колекції
+        cur.execute(
+            """
+            SELECT ls.id, ls.lookbook_id, ls.code, ls.title,
+                   c.status AS collection_status
+            FROM lookbook_subjects ls
+            JOIN lookbooks lb ON lb.id = ls.lookbook_id
+            JOIN collections c ON c.id = lb.collection_id
+            WHERE ls.id = %s
+            FOR UPDATE OF ls
+            """,
+            (subject_id,),
+        )
+        existing = cur.fetchone()
+        if existing is None:
+            raise NotFoundError("Персонажа Lookbook не знайдено")
+
+        if not is_admin and existing["collection_status"] in (
+            "published",
+            "archived",
+        ):
+            raise ForbiddenError(
+                "Видаляти персонажа опублікованого Lookbook може лише адміністратор"
+            )
+
+        # 2. Видаляємо персонажа (ON DELETE CASCADE прибере lookbook_subject_items)
+        cur.execute(
+            "DELETE FROM lookbook_subjects WHERE id = %s",
+            (subject_id,),
+        )
+
+        # 3. Записуємо аудит видалення й повертаємо підтвердження
+        record_audit_log(
+            cur,
+            actor_user_id=actor["id"] if actor else None,
+            actor_role=actor.get("role") if actor else None,
+            action="lookbook_subject.delete",
+            entity_type="lookbook_subject",
+            entity_id=subject_id,
+            before_state={
+                "lookbook_id": int(existing["lookbook_id"]),
+                "code": existing["code"],
+                "title": existing["title"],
+            },
+            after_state=None,
+        )
+        return {
+            "deleted_subject_id": subject_id,
+            "lookbook_id": int(existing["lookbook_id"]),
+            "code": existing["code"],
+        }

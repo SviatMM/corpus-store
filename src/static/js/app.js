@@ -144,7 +144,9 @@ function popOverlay() {
   applyOverlayDom(prev);
   if (prev === "cart") renderCartDrawer();
   if (prev === "account") renderAccountDrawer();
-  if (prev === "look" && state.activeLookId) renderLookOverlay(state.activeLookId);
+  if (prev === "look" && state.activeLookId) {
+    renderLookOverlay(state.activeLookId, state.activeLookSubjectId);
+  }
 }
 
 function closeAllOverlays() {
@@ -207,7 +209,7 @@ async function fetchCatalog(
       renderProductModal(state.activeProductId, state.activeVariantId);
     }
     if (state.activeOverlay === "look" && state.activeLookId) {
-      renderLookOverlay(state.activeLookId);
+      renderLookOverlay(state.activeLookId, state.activeLookSubjectId);
     }
   } catch (err) {
     showToast(err.message, { type: "error" });
@@ -271,7 +273,7 @@ async function refreshAll({
           renderLookbookMosaic();
           lookbookRenderedOnce = true;
           if (state.activeOverlay === "look" && state.activeLookId) {
-            renderLookOverlay(state.activeLookId);
+            renderLookOverlay(state.activeLookId, state.activeLookSubjectId);
           }
         })
         .catch(() => {}),
@@ -382,9 +384,10 @@ const actions = {
     }
   },
 
-  openLookOverlay(lookId) {
+  openLookOverlay(lookId, subjectId = null) {
     state.activeLookId = lookId;
-    renderLookOverlay(lookId);
+    state.activeLookSubjectId = subjectId;
+    renderLookOverlay(lookId, subjectId);
     setOverlay("look");
   },
 
@@ -585,8 +588,8 @@ const actions = {
     if (quickAddLocks.has(key)) return;
     quickAddLocks.add(key);
 
-    if (triggerBtn && !triggerBtn.dataset.origLabel) {
-      triggerBtn.dataset.origLabel = triggerBtn.textContent;
+    if (triggerBtn && !triggerBtn._origNodes) {
+      triggerBtn._origNodes = Array.from(triggerBtn.childNodes).map((n) => n.cloneNode(true));
     }
 
     try {
@@ -596,7 +599,6 @@ const actions = {
       if (!ok) return;
 
       if (triggerBtn) {
-        const origLabel = triggerBtn.dataset.origLabel || "+";
         if (triggerBtn._addedTimer) {
           window.clearTimeout(triggerBtn._addedTimer);
         }
@@ -604,7 +606,9 @@ const actions = {
         triggerBtn.replaceChildren(createIcon("check", 14));
         triggerBtn._addedTimer = window.setTimeout(() => {
           triggerBtn.classList.remove("is-added");
-          triggerBtn.textContent = origLabel;
+          if (triggerBtn._origNodes) {
+            triggerBtn.replaceChildren(...triggerBtn._origNodes.map((n) => n.cloneNode(true)));
+          }
           triggerBtn._addedTimer = null;
         }, 900);
       }
@@ -615,6 +619,61 @@ const actions = {
       });
     } finally {
       quickAddLocks.delete(key);
+    }
+  },
+
+  async quickAddVariantsBatch(variants, triggerBtn = null) {
+    const valid = (Array.isArray(variants) ? variants : []).filter(
+      (v) => v && Number(v.id) > 0 && Number(v.available_qty ?? v.total_available_qty ?? 0) > 0,
+    );
+    if (!valid.length) {
+      showToast("Немає доступних розмірів у цьому комплекті", { type: "error" });
+      return;
+    }
+
+    const origChildren = triggerBtn ? Array.from(triggerBtn.childNodes) : null;
+    if (triggerBtn) {
+      triggerBtn.disabled = true;
+      triggerBtn.textContent = `Додаємо (${valid.length})...`;
+    }
+
+    let addedCount = 0;
+    try {
+      for (const variant of valid) {
+        const key = Number(variant.id);
+        const existing = (state.cart.items || []).find((i) => Number(i.variant_id) === key);
+        const nextQty = (existing ? Number(existing.quantity) : 0) + 1;
+        const ok = await updateCartItemQuantity(key, nextQty);
+        if (ok) addedCount += 1;
+      }
+
+      if (addedCount > 0) {
+        if (triggerBtn) {
+          triggerBtn.classList.add("is-added");
+          triggerBtn.replaceChildren(
+            createIcon("check", 14),
+            document.createTextNode(` Додано комплект (${addedCount})`),
+          );
+          window.setTimeout(() => {
+            triggerBtn.classList.remove("is-added");
+            if (origChildren) triggerBtn.replaceChildren(...origChildren);
+            triggerBtn.disabled = false;
+          }, 1400);
+        }
+        showToast(`Додано весь комплект: ${addedCount} поз.`, {
+          actionLabel: "Кошик",
+          onAction: () => actions.openCart(),
+        });
+      } else if (triggerBtn) {
+        if (origChildren) triggerBtn.replaceChildren(...origChildren);
+        triggerBtn.disabled = false;
+      }
+    } catch (err) {
+      if (triggerBtn) {
+        if (origChildren) triggerBtn.replaceChildren(...origChildren);
+        triggerBtn.disabled = false;
+      }
+      showToast(err.message || "Не вдалося додати комплект у кошик", { type: "error" });
     }
   },
 

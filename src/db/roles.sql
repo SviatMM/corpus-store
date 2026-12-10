@@ -22,6 +22,10 @@ GRANT CONNECT ON DATABASE store_db TO corpus_app;
 GRANT USAGE ON SCHEMA public TO corpus_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO corpus_app;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO corpus_app;
+GRANT SELECT, INSERT, UPDATE, DELETE
+    ON TABLE lookbook_subjects, lookbook_subject_items TO corpus_app;
+GRANT USAGE, SELECT
+    ON SEQUENCE lookbook_subjects_id_seq, lookbook_subject_items_id_seq TO corpus_app;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public
     GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO corpus_app;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public
@@ -31,5 +35,6 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA public
 GRANT CONNECT ON DATABASE store_db TO corpus_readonly;
 GRANT USAGE ON SCHEMA public TO corpus_readonly;
 GRANT SELECT ON ALL TABLES IN SCHEMA public TO corpus_readonly;
+GRANT SELECT ON TABLE lookbook_subjects, lookbook_subject_items TO corpus_readonly;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public
     GRANT SELECT ON TABLES TO corpus_readonly;

@@ -768,16 +768,6 @@ def test_pim_studio_variant_update_and_lookbook_crud() -> None:
 
         cur.execute(
             """
-            SELECT id FROM collections
-            WHERE status = 'draft'
-            ORDER BY id
-            LIMIT 1
-            """
-        )
-        collection_id = int(cur.fetchone()["id"])
-
-        cur.execute(
-            """
             SELECT id FROM products
             WHERE status = 'published' AND is_active = TRUE
             ORDER BY id
@@ -789,9 +779,24 @@ def test_pim_studio_variant_update_and_lookbook_crud() -> None:
 
     suffix = uuid.uuid4().hex[:8].upper()
     updated_price = (original_price + Decimal("150.00")).quantize(Decimal("0.01"))
+    created_collection_id: int | None = None
     created_lookbook_id: int | None = None
 
     try:
+        # 1.1 Створюємо тимчасову чернеткову колекцію для тестування Lookbook CRUD
+        col_st, _, col_data = _asgi_request(
+            "POST",
+            "/api/v1/studio/collections",
+            headers=merch_headers,
+            body={
+                "code": f"QA-DC-{suffix}",
+                "slug": f"qa-draft-col-{suffix.lower()}",
+                "title": f"QA Draft Collection {suffix}",
+            },
+        )
+        assert col_st == 201, f"Draft collection create failed: {col_data}"
+        collection_id = int(col_data["collection"]["id"])
+        created_collection_id = collection_id
         # 2. Act & Assert: оновлюємо ціну чернеткового SKU через PATCH /studio/variants
         var_st, _, var_data = _asgi_request(
             "PATCH",
@@ -872,5 +877,16 @@ def test_pim_studio_variant_update_and_lookbook_crud() -> None:
             if created_lookbook_id is not None:
                 cur.execute(
                     "DELETE FROM lookbooks WHERE id = %s", (created_lookbook_id,)
+                )
+            if created_collection_id is not None:
+                cur.execute(
+                    """
+                    DELETE FROM audit_logs
+                    WHERE entity_type = 'collection' AND entity_id = %s
+                    """,
+                    (created_collection_id,),
+                )
+                cur.execute(
+                    "DELETE FROM collections WHERE id = %s", (created_collection_id,)
                 )
         _cleanup_tokens([merch_id])

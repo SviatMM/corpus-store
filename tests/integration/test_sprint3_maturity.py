@@ -622,15 +622,17 @@ def test_order_repo_facade_parity_and_size() -> None:
 
 
 def test_alembic_baseline_config_and_db_stamp() -> None:
-    """Перевірити конфігурацію Alembic, нормалізацію URL і штамп 0001_baseline у БД."""
-    # 1. Перевіряємо наявність alembic.ini, alembic/env.py та 0001_baseline_schema.py
+    """Перевірити конфігурацію Alembic, 0001_baseline -> 0002_lookbook_subjects."""
+    # 1. Перевіряємо наявність alembic.ini, alembic/env.py та ревізій 0001..0002
     assert (REPO_ROOT / "alembic.ini").is_file()
     env_path = REPO_ROOT / "alembic" / "env.py"
     rev_path = REPO_ROOT / "alembic" / "versions" / "0001_baseline_schema.py"
+    rev2_path = REPO_ROOT / "alembic" / "versions" / "0002_lookbook_subjects.py"
     assert env_path.is_file()
     assert rev_path.is_file()
+    assert rev2_path.is_file()
 
-    # 2. Перевіряємо ревізію й захист від руйнівного downgrade() у міграції
+    # 2. Перевіряємо ревізії й захист від руйнівного downgrade() у baseline-міграції
     rev_spec = importlib.util.spec_from_file_location("baseline_rev", rev_path)
     assert rev_spec is not None
     assert rev_spec.loader is not None
@@ -641,11 +643,19 @@ def test_alembic_baseline_config_and_db_stamp() -> None:
     with pytest.raises(NotImplementedError):
         rev_mod.downgrade()
 
-    # 3. Перевіряємо, що поточна store_db промаркована ревізією 0001_baseline
+    rev2_spec = importlib.util.spec_from_file_location("lookbook_sub_rev", rev2_path)
+    assert rev2_spec is not None
+    assert rev2_spec.loader is not None
+    rev2_mod = importlib.util.module_from_spec(rev2_spec)
+    rev2_spec.loader.exec_module(rev2_mod)
+    assert rev2_mod.revision == "0002_lookbook_subjects"
+    assert rev2_mod.down_revision == "0001_baseline"
+
+    # 3. Перевіряємо, що поточна store_db оновлена до 0002_lookbook_subjects
     with get_connection() as conn, conn.cursor() as cur:
         cur.execute("SELECT version_num FROM alembic_version")
         versions = [row["version_num"] for row in cur.fetchall()]
-    assert versions == ["0001_baseline"]
+    assert versions == ["0002_lookbook_subjects"]
 
     # 4. Перевіряємо CLI `python -m alembic current` без shell=True
     proc = subprocess.run(
@@ -657,4 +667,4 @@ def test_alembic_baseline_config_and_db_stamp() -> None:
         timeout=15,
     )
     assert proc.returncode == 0, f"alembic current failed: {proc.stderr}"
-    assert "0001_baseline (head)" in proc.stdout
+    assert "0002_lookbook_subjects (head)" in proc.stdout

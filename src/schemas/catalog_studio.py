@@ -9,6 +9,14 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 StudioStatus = Literal["draft", "in_review", "published", "archived"]
 MediaContentType = Literal["image/png", "image/jpeg", "image/webp"]
+LayerGroup = Literal[
+    "base",
+    "mid",
+    "shell",
+    "insulation",
+    "footwear",
+    "accessories",
+]
 
 _SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
 
@@ -463,3 +471,246 @@ class StudioLookbookUpdate(BaseModel):
     def check_product_ids(cls, value: list[int] | None) -> list[int] | None:
         """Валідувати та дедуплікувати список product_ids при оновленні Lookbook."""
         return _dedupe_positive_ids(value)
+
+
+def _quantize_decimal_range(
+    value: Decimal,
+    *,
+    min_val: Decimal,
+    max_val: Decimal,
+    label: str,
+) -> Decimal:
+    """Округлити Decimal до 2 знаків і перевірити потрапляння у межі PostgreSQL."""
+    quantized = value.quantize(Decimal("0.01"))
+    if quantized < min_val or quantized > max_val:
+        raise ValueError(f"{label} має бути в межах від {min_val} до {max_val}")
+    return quantized
+
+
+def _validate_unique_subject_items(
+    items: list["StudioLookbookSubjectItemInput"] | None,
+) -> list["StudioLookbookSubjectItemInput"] | None:
+    """Заборонити дублікати product_id серед пошарових елементів одного персонажа."""
+    if items is None:
+        return None
+    seen: set[int] = set()
+    for item in items:
+        if item.product_id in seen:
+            raise ValueError(
+                "У межах одного персонажа не може бути дублікатів product_id"
+            )
+        seen.add(item.product_id)
+    return items
+
+
+class StudioLookbookSubjectItemInput(BaseModel):
+    """Схема одного пошарового товару у складі персонажа Lookbook."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    product_id: int = Field(gt=0)
+    layer_group: LayerGroup
+    layer_order: int = Field(default=0, ge=0, le=9999)
+    layer_note: str = Field(default="", max_length=240)
+
+    @field_validator("layer_note", mode="before")
+    @classmethod
+    def coerce_layer_note(cls, value: object) -> object:
+        """Перетворити None на порожній рядок для коментаря до шару."""
+        if value is None:
+            return ""
+        return value
+
+    @field_validator("layer_note")
+    @classmethod
+    def strip_layer_note(cls, value: str) -> str:
+        """Очистити зайві пробіли в коментарі шару."""
+        return value.strip()
+
+
+class StudioLookbookSubjectCreate(BaseModel):
+    """Схема створення інтерактивного персонажа Lookbook із хотспотом і шарами."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    code: str = Field(min_length=2, max_length=40)
+    title: str = Field(min_length=1, max_length=160)
+    portrait_image_url: str = Field(min_length=1, max_length=500)
+    hotspot_x: Decimal = Field(
+        ge=Decimal("0.00"),
+        le=Decimal("100.00"),
+        allow_inf_nan=False,
+    )
+    hotspot_y: Decimal = Field(
+        ge=Decimal("0.00"),
+        le=Decimal("100.00"),
+        allow_inf_nan=False,
+    )
+    zoom_scale: Decimal = Field(
+        default=Decimal("1.25"),
+        ge=Decimal("1.00"),
+        le=Decimal("3.00"),
+        allow_inf_nan=False,
+    )
+    sort_order: int = Field(default=0, ge=0, le=9999)
+    items: list[StudioLookbookSubjectItemInput] = Field(
+        default_factory=list,
+        max_length=50,
+    )
+
+    @field_validator("code")
+    @classmethod
+    def check_code(cls, value: str) -> str:
+        """Очистити код персонажа Lookbook і перевірити мінімум 2 символи."""
+        clean = value.strip()
+        if len(clean) < 2:
+            raise ValueError("Код персонажа має містити щонайменше 2 символи")
+        return clean
+
+    @field_validator("title")
+    @classmethod
+    def check_title(cls, value: str) -> str:
+        """Очистити назву персонажа Lookbook і заборонити порожній рядок."""
+        clean = value.strip()
+        if not clean:
+            raise ValueError("Назва персонажа не може бути порожньою")
+        return clean
+
+    @field_validator("portrait_image_url")
+    @classmethod
+    def check_portrait_url(cls, value: str) -> str:
+        """Перевірити обов'язковий безпечний URL портрета персонажа."""
+        validated = validate_safe_image_url(value, required=True)
+        if validated is None:
+            raise ValueError("URL портрета персонажа є обов'язковим")
+        return validated
+
+    @field_validator("hotspot_x", "hotspot_y")
+    @classmethod
+    def check_hotspot_coords(cls, value: Decimal) -> Decimal:
+        """Округлити координати хотспота до NUMERIC(5, 2) у межах 0.00..100.00."""
+        return _quantize_decimal_range(
+            value,
+            min_val=Decimal("0.00"),
+            max_val=Decimal("100.00"),
+            label="Координата хотспота",
+        )
+
+    @field_validator("zoom_scale")
+    @classmethod
+    def check_zoom_scale(cls, value: Decimal) -> Decimal:
+        """Округлити масштаб наближення до NUMERIC(3, 2) у межах 1.00..3.00."""
+        return _quantize_decimal_range(
+            value,
+            min_val=Decimal("1.00"),
+            max_val=Decimal("3.00"),
+            label="Масштаб наближення",
+        )
+
+    @field_validator("items")
+    @classmethod
+    def check_items(
+        cls, value: list[StudioLookbookSubjectItemInput]
+    ) -> list[StudioLookbookSubjectItemInput]:
+        """Заборонити повторення одного товару в межах одного персонажа."""
+        return _validate_unique_subject_items(value) or []
+
+
+class StudioLookbookSubjectUpdate(BaseModel):
+    """Схема часткового оновлення персонажа Lookbook, його хотспота та шарів."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    code: str | None = Field(default=None, min_length=2, max_length=40)
+    title: str | None = Field(default=None, min_length=1, max_length=160)
+    portrait_image_url: str | None = Field(default=None, min_length=1, max_length=500)
+    hotspot_x: Decimal | None = Field(
+        default=None,
+        ge=Decimal("0.00"),
+        le=Decimal("100.00"),
+        allow_inf_nan=False,
+    )
+    hotspot_y: Decimal | None = Field(
+        default=None,
+        ge=Decimal("0.00"),
+        le=Decimal("100.00"),
+        allow_inf_nan=False,
+    )
+    zoom_scale: Decimal | None = Field(
+        default=None,
+        ge=Decimal("1.00"),
+        le=Decimal("3.00"),
+        allow_inf_nan=False,
+    )
+    sort_order: int | None = Field(default=None, ge=0, le=9999)
+    items: list[StudioLookbookSubjectItemInput] | None = Field(
+        default=None,
+        max_length=50,
+    )
+
+    @field_validator("code")
+    @classmethod
+    def check_code(cls, value: str | None) -> str | None:
+        """Очистити код персонажа при частковому оновленні."""
+        if value is None:
+            return None
+        clean = value.strip()
+        if len(clean) < 2:
+            raise ValueError("Код персонажа має містити щонайменше 2 символи")
+        return clean
+
+    @field_validator("title")
+    @classmethod
+    def check_title(cls, value: str | None) -> str | None:
+        """Очистити назву персонажа при частковому оновленні."""
+        if value is None:
+            return None
+        clean = value.strip()
+        if not clean:
+            raise ValueError("Назва персонажа не може бути порожньою")
+        return clean
+
+    @field_validator("portrait_image_url")
+    @classmethod
+    def check_portrait_url(cls, value: str | None) -> str | None:
+        """Перевірити безпечний URL портрета персонажа при оновленні."""
+        if value is None:
+            return None
+        validated = validate_safe_image_url(value, required=True)
+        if validated is None:
+            raise ValueError("URL портрета персонажа є обов'язковим")
+        return validated
+
+    @field_validator("hotspot_x", "hotspot_y")
+    @classmethod
+    def check_hotspot_coords(cls, value: Decimal | None) -> Decimal | None:
+        """Округлити оновлені координати хотспота до NUMERIC(5, 2)."""
+        if value is None:
+            return None
+        return _quantize_decimal_range(
+            value,
+            min_val=Decimal("0.00"),
+            max_val=Decimal("100.00"),
+            label="Координата хотспота",
+        )
+
+    @field_validator("zoom_scale")
+    @classmethod
+    def check_zoom_scale(cls, value: Decimal | None) -> Decimal | None:
+        """Округлити оновлений масштаб наближення до NUMERIC(3, 2)."""
+        if value is None:
+            return None
+        return _quantize_decimal_range(
+            value,
+            min_val=Decimal("1.00"),
+            max_val=Decimal("3.00"),
+            label="Масштаб наближення",
+        )
+
+    @field_validator("items")
+    @classmethod
+    def check_items(
+        cls, value: list[StudioLookbookSubjectItemInput] | None
+    ) -> list[StudioLookbookSubjectItemInput] | None:
+        """Заборонити повторення одного товару при оновленні шарів персонажа."""
+        return _validate_unique_subject_items(value)

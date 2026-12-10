@@ -583,6 +583,159 @@ def list_published_collections() -> list[dict]:
         return result
 
 
+def _load_published_lookbook_subjects(
+    cur,
+    lookbook_ids: list[int],
+) -> dict[int, list[dict]]:
+    """Пакетно завантажити персонажів, пошарові товари й активні SKU без N+1."""
+    # 1. Ініціалізуємо порожні списки персонажів для кожного образу Lookbook
+    subjects_by_lb: dict[int, list[dict]] = {lid: [] for lid in lookbook_ids}
+    if not lookbook_ids:
+        return subjects_by_lb
+
+    # 2. Завантажуємо всіх персонажів lookbook_subjects одним пакетним запитом
+    cur.execute(
+        """
+        SELECT id, lookbook_id, code, title, portrait_image_url,
+               hotspot_x, hotspot_y, zoom_scale, sort_order
+        FROM lookbook_subjects
+        WHERE lookbook_id = ANY(%s)
+        ORDER BY sort_order, id
+        """,
+        (lookbook_ids,),
+    )
+    subject_rows = cur.fetchall()
+    if not subject_rows:
+        return subjects_by_lb
+
+    subject_ids = [int(row["id"]) for row in subject_rows]
+    items_by_subject: dict[int, list[dict]] = {sid: [] for sid in subject_ids}
+
+    # 3. Завантажуємо пошарові елементи лише для опублікованих активних товарів
+    cur.execute(
+        """
+        SELECT lsi.id, lsi.subject_id, lsi.product_id,
+               p.slug AS product_slug,
+               p.name AS product_name,
+               lsi.layer_group, lsi.layer_order, lsi.layer_note
+        FROM lookbook_subject_items lsi
+        JOIN products p ON p.id = lsi.product_id
+        WHERE lsi.subject_id = ANY(%s)
+          AND p.status = 'published'
+          AND p.is_active = TRUE
+        ORDER BY lsi.layer_order, lsi.id
+        """,
+        (subject_ids,),
+    )
+    item_rows = cur.fetchall()
+    product_ids = list({int(row["product_id"]) for row in item_rows})
+
+    # 4. Пакетно завантажуємо головні фото й активні SKU із залишками по всіх локаціях
+    primary_img_by_prod: dict[int, str] = {}
+    raw_vars_by_prod: dict[int, list[dict]] = {pid: [] for pid in product_ids}
+    if product_ids:
+        cur.execute(
+            """
+            SELECT DISTINCT ON (product_id) product_id, url
+            FROM product_images
+            WHERE product_id = ANY(%s)
+            ORDER BY product_id, is_primary DESC, sort_order, id
+            """,
+            (product_ids,),
+        )
+        for img_row in cur.fetchall():
+            primary_img_by_prod[int(img_row["product_id"])] = img_row["url"]
+
+        cur.execute(
+            """
+            SELECT pv.id, pv.product_id, pv.sku, pv.size, pv.color, pv.price,
+                   COALESCE(
+                       SUM(
+                           CASE
+                               WHEN loc.id IS NOT NULL
+                               THEN GREATEST(0, inv.stock_qty - inv.reserved_qty)
+                               ELSE 0
+                           END
+                       ),
+                       0
+                   ) AS available_qty
+            FROM product_variants pv
+            LEFT JOIN inventory inv ON inv.variant_id = pv.id
+            LEFT JOIN locations loc
+                ON loc.id = inv.location_id AND loc.is_active = TRUE
+            WHERE pv.product_id = ANY(%s)
+              AND pv.is_active = TRUE
+            GROUP BY pv.id
+            ORDER BY pv.id
+            """,
+            (product_ids,),
+        )
+        for var_row in cur.fetchall():
+            raw_vars_by_prod[int(var_row["product_id"])].append(var_row)
+
+    # 5. Обчислюємо базову Decimal-ціну та форматуємо SKU-варіанти за O(1)
+    price_by_prod: dict[int, float] = {}
+    variants_by_prod: dict[int, list[dict]] = {}
+    for pid in product_ids:
+        prod_vars = raw_vars_by_prod.get(pid, [])
+        if prod_vars:
+            base_dec = min(Decimal(str(v["price"])) for v in prod_vars)
+            price_by_prod[pid] = money_float(base_dec)
+            variants_by_prod[pid] = [
+                {
+                    "id": int(v["id"]),
+                    "sku": v["sku"],
+                    "size": v["size"],
+                    "color": v["color"],
+                    "available_qty": int(v["available_qty"]),
+                    "price_override": (
+                        money_float(v["price"])
+                        if Decimal(str(v["price"])) != base_dec
+                        else None
+                    ),
+                }
+                for v in prod_vars
+            ]
+        else:
+            price_by_prod[pid] = 0.0
+            variants_by_prod[pid] = []
+
+    for item in item_rows:
+        pid = int(item["product_id"])
+        items_by_subject[int(item["subject_id"])].append(
+            {
+                "id": int(item["id"]),
+                "product_id": pid,
+                "product_slug": item["product_slug"],
+                "product_name": item["product_name"],
+                "price": price_by_prod.get(pid, 0.0),
+                "image_url": primary_img_by_prod.get(pid),
+                "layer_group": item["layer_group"],
+                "layer_order": int(item["layer_order"]),
+                "layer_note": item["layer_note"],
+                "variants": [dict(v) for v in variants_by_prod.get(pid, [])],
+            }
+        )
+
+    # 6. Прикріплюємо відформатованих персонажів до відповідних сцен Lookbook
+    for subj in subject_rows:
+        sid = int(subj["id"])
+        subjects_by_lb[int(subj["lookbook_id"])].append(
+            {
+                "id": sid,
+                "code": subj["code"],
+                "title": subj["title"],
+                "portrait_image_url": subj["portrait_image_url"],
+                "hotspot_x": float(subj["hotspot_x"]),
+                "hotspot_y": float(subj["hotspot_y"]),
+                "zoom_scale": float(subj["zoom_scale"]),
+                "sort_order": int(subj["sort_order"]),
+                "items": items_by_subject.get(sid, []),
+            }
+        )
+    return subjects_by_lb
+
+
 def list_published_lookbooks() -> list[dict]:
     """Завантажити активні образи Lookbook опублікованих колекцій без N+1."""
     with get_connection() as conn, conn.cursor() as cur:
@@ -622,7 +775,10 @@ def list_published_lookbooks() -> list[dict]:
         for link in cur.fetchall():
             slugs_by_lb[link["lookbook_id"]].append(link["slug"])
 
-        # 3. Форматуємо публічний контракт Lookbook із двозначним індексом 01..N
+        # 3. Пакетно завантажуємо інтерактивних персонажів, шари й активні варіанти
+        subjects_by_lb = _load_published_lookbook_subjects(cur, lookbook_ids)
+
+        # 4. Форматуємо публічний контракт Lookbook із двозначним індексом 01..N
         return [
             {
                 "id": lb["id"],
@@ -637,6 +793,7 @@ def list_published_lookbooks() -> list[dict]:
                 "image_url": lb["image_url"],
                 "sort_order": lb["sort_order"],
                 "slugs": slugs_by_lb.get(lb["id"], []),
+                "subjects": subjects_by_lb.get(lb["id"], []),
             }
             for lb in rows
         ]

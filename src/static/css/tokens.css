@@ -27,6 +27,11 @@
   --ink-on-media-bright: #ffffff;
   --ink-on-media-muted: rgba(240, 232, 218, 0.78);
   --accent-rust: #9a5236;
+  --accent-rust-bg: rgba(154, 82, 54, 0.18);
+  --flash-veil: rgba(234, 225, 211, 0.56);
+  --hotspot-backdrop: rgba(18, 17, 16, 0.86);
+  --hotspot-ring: rgba(234, 225, 211, 0.45);
+  --hotspot-vignette: rgba(8, 7, 6, 0.46);
 
   /* Hairlines */
   --hairline: #2c2824;

@@ -14,6 +14,8 @@ from schemas.catalog_studio import (
     StudioCollectionUpdate,
     StudioImageCreate,
     StudioLookbookCreate,
+    StudioLookbookSubjectCreate,
+    StudioLookbookSubjectUpdate,
     StudioLookbookUpdate,
     StudioProductCreate,
     StudioProductUpdate,
@@ -259,4 +261,55 @@ def update_lookbook(
     return {
         "lookbook": lookbook,
         "message": f"Образ Lookbook «{lookbook['title']}» оновлено.",
+    }
+
+
+def create_lookbook_subject(
+    lookbook_id: int,
+    req: StudioLookbookSubjectCreate,
+    *,
+    actor: dict | None = None,
+) -> dict:
+    """Додати інтерактивного персонажа Lookbook із координатами й пошаровими речами."""
+    # 1. Зберігаємо персонажа та шари в ACID-транзакції з перевіркою RBAC й аудитом
+    subject = studio_repo.create_lookbook_subject(lookbook_id, req, actor=actor)
+
+    # 2. Повертаємо картку створеного персонажа для інтерфейсу Студії
+    return {
+        "subject": subject,
+        "message": f"Персонажа «{subject['title']}» додано до Lookbook.",
+    }
+
+
+def update_lookbook_subject(
+    subject_id: int,
+    req: StudioLookbookSubjectUpdate,
+    *,
+    actor: dict | None = None,
+) -> dict:
+    """Оновити параметри персонажа Lookbook, хотспот або пошаровий склад товарів."""
+    # 1. Оновлюємо персонажа й за потреби замінюємо lookbook_subject_items
+    subject = studio_repo.update_lookbook_subject(subject_id, req, actor=actor)
+
+    # 2. Повертаємо оновлену картку персонажа
+    return {
+        "subject": subject,
+        "message": f"Персонажа «{subject['title']}» оновлено.",
+    }
+
+
+def delete_lookbook_subject(
+    subject_id: int,
+    *,
+    actor: dict | None = None,
+) -> dict:
+    """Видалити персонажа Lookbook із каскадним прибиранням шарів та аудитом."""
+    # 1. Видаляємо персонажа з перевіркою RBAC і записом у audit_logs
+    deleted = studio_repo.delete_lookbook_subject(subject_id, actor=actor)
+
+    # 2. Повертаємо підтвердження видалення для інтерфейсу Студії
+    return {
+        "deleted_subject_id": deleted["deleted_subject_id"],
+        "lookbook_id": deleted["lookbook_id"],
+        "message": f"Персонажа «{deleted['code']}» видалено з Lookbook.",
     }

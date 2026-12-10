@@ -10,6 +10,8 @@ from schemas.catalog_studio import (
     StudioCollectionUpdate,
     StudioImageCreate,
     StudioLookbookCreate,
+    StudioLookbookSubjectCreate,
+    StudioLookbookSubjectUpdate,
     StudioLookbookUpdate,
     StudioProductCreate,
     StudioProductUpdate,
@@ -132,3 +134,32 @@ def update_lookbook_route(
 ) -> dict:
     """Оновити параметри образу Lookbook та його M:N список моделей."""
     return studio_service.update_lookbook(lookbook_id, body, actor=user)
+
+
+@router.post("/lookbooks/{lookbook_id}/subjects", status_code=201)
+def create_lookbook_subject_route(
+    lookbook_id: int,
+    body: StudioLookbookSubjectCreate,
+    user: CatalogUser,
+) -> dict:
+    """Додати інтерактивного персонажа Lookbook із хотспотом і шарами товарів."""
+    return studio_service.create_lookbook_subject(lookbook_id, body, actor=user)
+
+
+@router.patch("/lookbooks/subjects/{subject_id}")
+def update_lookbook_subject_route(
+    subject_id: int,
+    body: StudioLookbookSubjectUpdate,
+    user: CatalogUser,
+) -> dict:
+    """Оновити параметри, хотспот або пошарові товари персонажа Lookbook."""
+    return studio_service.update_lookbook_subject(subject_id, body, actor=user)
+
+
+@router.delete("/lookbooks/subjects/{subject_id}")
+def delete_lookbook_subject_route(
+    subject_id: int,
+    user: CatalogUser,
+) -> dict:
+    """Видалити персонажа Lookbook і каскадно прибрати його пошарові елементи."""
+    return studio_service.delete_lookbook_subject(subject_id, actor=user)
