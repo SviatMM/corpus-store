@@ -2657,7 +2657,7 @@ function renderAdminReconciliationSubtab(container) {
           ? el("div", { className: "inline-error", text: data.bank_error })
           : null,
       ]),
-      data.ledger_checksum
+      data.ledger_checksum != null && data.ledger_checksum !== ""
         ? el("div", { className: "reconcile-checksum" }, [
             el("span", { className: "micro-label", text: "Ledger Checksum" }),
             el("span", { className: "order-code tabular", text: String(data.ledger_checksum) }),

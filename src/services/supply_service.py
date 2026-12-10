@@ -2,6 +2,7 @@
 
 from decimal import Decimal
 
+from core import config as app_config
 from core.exceptions import ForbiddenError, StoreError
 from db.seed import restock_demo_gear
 from logic.supply import calculate_purchase_order_cost
@@ -83,5 +84,10 @@ def get_db_stats() -> dict:
 
 def reset_demo_inventory() -> dict:
     """Відновити стартові залишки по Складу й 4 фізичних магазинах."""
+    # 1. Захищаємо продакшн-залишки від випадкового демо-скидання
+    if app_config.settings.app_env == "production":
+        raise ForbiddenError("Демо-ресток залишків заборонений у production-середовищі")
+
+    # 2. Відновлюємо стартові залишки в dev-середовищі
     restock_demo_gear()
     return {"status": "ok"}

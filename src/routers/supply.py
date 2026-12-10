@@ -2,6 +2,8 @@
 
 from fastapi import APIRouter
 
+from core import config as app_config
+from core.exceptions import ForbiddenError
 from routers.deps import AdminUser, StaffUser
 from schemas.supply import PurchaseOrderRequest, StockTransferRequest
 from services import supply_service
@@ -47,4 +49,9 @@ def db_stats_route(_user: AdminUser) -> dict:
 @router.post("/demo/restock")
 def restock_route(_user: AdminUser) -> dict:
     """Відновити стартові залишки по Центральному складу й 4 фізичних магазинах."""
+    # 1. Блокуємо демо-ресток у production-середовищі (HTTP 403)
+    if app_config.settings.app_env == "production":
+        raise ForbiddenError("Демо-ресток залишків заборонений у production-середовищі")
+
+    # 2. Відновлюємо стартові залишки в dev-оточенні
     return supply_service.reset_demo_inventory()

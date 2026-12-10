@@ -831,7 +831,7 @@ def test_pim_studio_variant_update_and_lookbook_crud() -> None:
         cur.execute(
             """
             SELECT id FROM collections
-            WHERE status = 'published'
+            WHERE status = 'draft'
             ORDER BY id
             LIMIT 1
             """

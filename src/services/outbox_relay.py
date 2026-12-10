@@ -4,11 +4,13 @@ import logging
 import os
 import signal
 import time
+from pathlib import Path
 
 from repositories import crm_outbox_repo
 from services import crm_client
 
 logger = logging.getLogger("corpus.outbox_relay")
+DEFAULT_HEARTBEAT_PATH = "/tmp/corpus-outbox-relay.heartbeat"
 _STOP_REQUESTED = False
 
 
@@ -16,6 +18,20 @@ def _handle_stop_signal(_signum: int, _frame: object) -> None:
     """Коректно зупинити цикл Outbox Relay при отриманні SIGTERM / SIGINT."""
     global _STOP_REQUESTED
     _STOP_REQUESTED = True
+
+
+def write_heartbeat(path: str | Path | None = None) -> Path:
+    """Записати свіжий UNIX-timestamp у heartbeat-файл для Docker healthcheck."""
+    # 1. Визначаємо шлях файлу пульсу воркера з аргументу або змінної середовища
+    target = Path(
+        path
+        if path is not None
+        else os.getenv("OUTBOX_HEARTBEAT_PATH", DEFAULT_HEARTBEAT_PATH)
+    )
+
+    # 2. Записуємо поточний UNIX-час, щоб healthcheck міг перевірити активність циклу
+    target.write_text(f"{time.time():.3f}\n", encoding="utf-8")
+    return target
 
 
 def relay_once(*, limit: int = 50) -> dict:
@@ -38,11 +54,13 @@ def main() -> None:
 
     poll_interval = float(os.getenv("OUTBOX_POLL_INTERVAL", "3.0"))
     backoff = poll_interval
+    write_heartbeat()
     logger.info("CORPUS Outbox Relay запущено (інтервал %.1f с)...", poll_interval)
 
     while not _STOP_REQUESTED:
         try:
             stats = relay_once(limit=50)
+            write_heartbeat()
             if stats["published"] > 0:
                 logger.info(
                     "[OUTBOX-RELAY] Доставлено %s/%s подій у CORPUS CRM",

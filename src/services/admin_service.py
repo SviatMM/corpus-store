@@ -1,6 +1,7 @@
 """Сервіс бек-офісу менеджера й адміна: POS-замовлення, статуси, клієнти, RBAC."""
 
 import logging
+from datetime import datetime
 from decimal import Decimal
 
 from core.exceptions import ConflictError, ForbiddenError, NotFoundError, StoreError
@@ -13,6 +14,18 @@ from schemas.admin import (
 from services import bank_client
 
 logger = logging.getLogger("corpus.admin_service")
+
+BANK_RECONCILIATION_WINDOW = 25
+
+
+def _parse_iso_datetime(raw: object) -> datetime | None:
+    """Безпечно розпарсити ISO-8601 мітку часу для порівняння вікна звірки."""
+    if not isinstance(raw, str) or not raw.strip():
+        return None
+    try:
+        return datetime.fromisoformat(raw.strip())
+    except ValueError:
+        return None
 
 
 def list_admin_orders(
@@ -143,9 +156,28 @@ def update_order_status(
     return result
 
 
-def search_customers(query: str = "") -> dict:
-    """Пошук клієнтів за email, ПІБ або телефоном для швидкого POS-оформлення."""
-    return {"customers": admin_repo.search_customers(query=query)}
+def search_customers(
+    actor: dict | None = None,
+    *,
+    query: str = "",
+) -> dict:
+    """Пошук клієнтів за email, ПІБ або телефоном із RBAC-областю менеджера."""
+    # 1. Для менеджера обмежуємо пошук клієнтами із замовленнями в його просторі
+    location_id: int | None = None
+    if actor is not None and actor.get("role") == "manager":
+        staff_loc = actor.get("location_id")
+        if staff_loc is None:
+            raise ForbiddenError("За менеджером не закріплено фізичний простір")
+        location_id = staff_loc
+
+    # 2. Повертаємо відфільтрований список клієнтів для POS-оформлення
+    return {
+        "customers": admin_repo.search_customers(
+            query=query,
+            actor=actor,
+            location_id=location_id,
+        )
+    }
 
 
 def list_users() -> dict:
@@ -178,10 +210,11 @@ def update_user(
     return {"user": updated}
 
 
-def get_bank_reconciliation() -> dict:
+def get_bank_reconciliation(*, limit: int = BANK_RECONCILIATION_WINDOW) -> dict:
     """Звірити платежі CORPUS BANK між store_db і bank_db та показати ретраї."""
-    # 1. Завантажуємо локальні платежі corpus_bank і невиконані outbox-ретраї рефанду
-    store_payments = admin_repo.get_store_bank_payments()
+    # 1. Завантажуємо локальні платежі corpus_bank у вікні банку й чергу ретраїв
+    effective_limit = max(1, min(int(limit), BANK_RECONCILIATION_WINDOW))
+    store_payments = admin_repo.get_store_bank_payments(limit=effective_limit)
     pending_retries = admin_repo.list_pending_refund_outbox()
 
     # 2. Отримуємо живий дашборд CORPUS BANK; при офлайні повертаємо degrade-відповідь
@@ -198,10 +231,19 @@ def get_bank_reconciliation() -> dict:
             "pending_retries": pending_retries,
         }
 
-    # 3. Індексуємо інвойси банку за invoice_id (O(1)) і шукаємо розбіжності статусів
-    bank_invoices = {
-        str(inv["invoice_id"]): inv for inv in dashboard.get("invoices", [])
-    }
+    # 3. Індексуємо інвойси банку за invoice_id (O(1)) і визначаємо межу вікна
+    raw_bank_invoices = dashboard.get("invoices", [])
+    bank_invoices = {str(inv["invoice_id"]): inv for inv in raw_bank_invoices}
+    oldest_bank_ts: datetime | None = None
+    if len(raw_bank_invoices) >= BANK_RECONCILIATION_WINDOW:
+        parsed_bank_times = [
+            ts
+            for inv in raw_bank_invoices
+            if (ts := _parse_iso_datetime(inv.get("created_at"))) is not None
+        ]
+        if parsed_bank_times:
+            oldest_bank_ts = min(parsed_bank_times)
+
     checked_count = 0
     mismatches: list[dict] = []
 
@@ -217,8 +259,13 @@ def get_bank_reconciliation() -> dict:
         ):
             continue
 
-        checked_count += 1
         bank_inv = bank_invoices.get(inv_id)
+        if bank_inv is None and oldest_bank_ts is not None:
+            pay_ts = _parse_iso_datetime(pay.get("created_at"))
+            if pay_ts is not None and pay_ts < oldest_bank_ts:
+                continue
+
+        checked_count += 1
         if bank_inv is None:
             mismatches.append(
                 {

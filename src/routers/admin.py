@@ -47,9 +47,9 @@ def update_order_status_route(
 
 
 @router.get("/customers")
-def search_customers_route(_user: StaffUser, q: str = "") -> dict:
+def search_customers_route(user: StaffUser, q: str = "") -> dict:
     """Знайти покупців за email, ПІБ або телефоном для POS-оформлення."""
-    return admin_service.search_customers(query=q)
+    return admin_service.search_customers(user, query=q)
 
 
 @router.get("/users")

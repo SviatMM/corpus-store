@@ -99,7 +99,7 @@ def _attach_studio_product_relations(cur, products: list[dict]) -> list[dict]:
     # 2. Завантажуємо всі SKU-варіанти одним запитом і додаємо агрегований inventory
     cur.execute(
         """
-        SELECT id, product_id, sku, size, color, weight_grams, price
+        SELECT id, product_id, sku, size, color, weight_grams, price, is_active
         FROM product_variants
         WHERE product_id = ANY(%s)
         ORDER BY id
@@ -333,6 +333,7 @@ def get_studio_overview() -> dict:
                 "size": var["size"],
                 "color": var["color"],
                 "price": var["price"],
+                "is_active": bool(var.get("is_active", True)),
             }
             for prod in products
             for var in prod["variants"]
@@ -416,15 +417,9 @@ def update_collection(
         if existing is None:
             raise NotFoundError("Колекцію не знайдено")
 
-        if (
-            not is_admin
-            and existing["status"] in ("published", "archived")
-            and req.status is not None
-            and req.status != existing["status"]
-        ):
+        if not is_admin and existing["status"] in ("published", "archived"):
             raise ForbiddenError(
-                "Змінювати статус опублікованої або архівної колекції "
-                "може лише адміністратор"
+                "Редагувати опубліковану або архівну колекцію може лише адміністратор"
             )
 
         # 3. Обчислюємо нові значення й оновлюємо заголовок колекції
@@ -569,7 +564,7 @@ def publish_collection(
                     """
                     SELECT product_id, COUNT(*) AS cnt
                     FROM product_variants
-                    WHERE product_id = ANY(%s)
+                    WHERE product_id = ANY(%s) AND is_active = TRUE
                     GROUP BY product_id
                     """,
                     (target_ids,),
@@ -806,15 +801,9 @@ def update_product(
         if existing is None:
             raise NotFoundError("Товар не знайдено")
 
-        if (
-            not is_admin
-            and existing["status"] in ("published", "archived")
-            and req.status is not None
-            and req.status != existing["status"]
-        ):
+        if not is_admin and existing["status"] in ("published", "archived"):
             raise ForbiddenError(
-                "Змінювати статус опублікованого або архівного товару "
-                "може лише адміністратор"
+                "Редагувати опублікований або архівний товар може лише адміністратор"
             )
 
         # 3. Перевіряємо категорію й вимоги публікації (>= 1 SKU та >= 1 фото)
@@ -830,7 +819,11 @@ def update_product(
         new_status = req.status if req.status is not None else existing["status"]
         if req.status == "published":
             cur.execute(
-                "SELECT COUNT(*) AS cnt FROM product_variants WHERE product_id = %s",
+                """
+                SELECT COUNT(*) AS cnt
+                FROM product_variants
+                WHERE product_id = %s AND is_active = TRUE
+                """,
                 (product_id,),
             )
             if cur.fetchone()["cnt"] < 1:
@@ -925,14 +918,29 @@ def update_product(
         return _load_studio_product_by_id(cur, product_id)
 
 
-def add_product_variant(product_id: int, req: StudioVariantCreate) -> dict:
+def add_product_variant(
+    product_id: int,
+    req: StudioVariantCreate,
+    *,
+    actor: dict | None = None,
+) -> dict:
     """Додати новий SKU-варіант до моделі та створити 0-залишки по всіх локаціях."""
+    is_admin = actor is None or actor.get("role") == "admin"
     try:
         with get_connection() as conn, conn.transaction(), conn.cursor() as cur:
-            # 1. Перевіряємо існування батьківської моделі
-            cur.execute("SELECT id FROM products WHERE id = %s", (product_id,))
-            if cur.fetchone() is None:
+            # 1. Перевіряємо існування батьківської моделі та RBAC на live-товар
+            cur.execute(
+                "SELECT id, status FROM products WHERE id = %s FOR UPDATE",
+                (product_id,),
+            )
+            product = cur.fetchone()
+            if product is None:
                 raise NotFoundError("Товар не знайдено")
+            if not is_admin and product["status"] in ("published", "archived"):
+                raise ForbiddenError(
+                    "Додавати SKU до опублікованого або архівного товару "
+                    "може лише адміністратор"
+                )
 
             # 2. Зберігаємо SKU-варіант та ініціалізуємо inventory по всіх локаціях
             unit_price = Decimal(str(req.price)).quantize(Decimal("0.01"))
@@ -942,7 +950,8 @@ def add_product_variant(product_id: int, req: StudioVariantCreate) -> dict:
                     product_id, sku, size, color, weight_grams, price
                 )
                 VALUES (%s, %s, %s, %s, %s, %s)
-                RETURNING id, product_id, sku, size, color, weight_grams, price
+                RETURNING id, product_id, sku, size, color,
+                          weight_grams, price, is_active
                 """,
                 (
                     product_id,
@@ -974,13 +983,28 @@ def add_product_variant(product_id: int, req: StudioVariantCreate) -> dict:
         raise ConflictError("SKU-варіант із таким кодом уже існує") from err
 
 
-def add_product_image(product_id: int, req: StudioImageCreate) -> dict:
+def add_product_image(
+    product_id: int,
+    req: StudioImageCreate,
+    *,
+    actor: dict | None = None,
+) -> dict:
     """Додати фото до моделі; при is_primary=True зняти прапорець із попередніх."""
+    is_admin = actor is None or actor.get("role") == "admin"
     with get_connection() as conn, conn.transaction(), conn.cursor() as cur:
-        # 1. Перевіряємо існування моделі в таблиці products
-        cur.execute("SELECT id FROM products WHERE id = %s", (product_id,))
-        if cur.fetchone() is None:
+        # 1. Перевіряємо існування моделі в таблиці products та RBAC на live-товар
+        cur.execute(
+            "SELECT id, status FROM products WHERE id = %s FOR UPDATE",
+            (product_id,),
+        )
+        product = cur.fetchone()
+        if product is None:
             raise NotFoundError("Товар не знайдено")
+        if not is_admin and product["status"] in ("published", "archived"):
+            raise ForbiddenError(
+                "Додавати фото до опублікованого або архівного товару "
+                "може лише адміністратор"
+            )
 
         # 2. Якщо фото головне — знімаємо is_primary з усіх наявних фото цієї моделі
         if req.is_primary:
@@ -1012,16 +1036,25 @@ def add_product_image(product_id: int, req: StudioImageCreate) -> dict:
         return cur.fetchone()
 
 
-def update_product_variant(variant_id: int, req: StudioVariantUpdate) -> dict:
-    """Оновити ціну, розмір, колір або вагу існуючого SKU-варіанта під FOR UPDATE."""
+def update_product_variant(
+    variant_id: int,
+    req: StudioVariantUpdate,
+    *,
+    actor: dict | None = None,
+) -> dict:
+    """Оновити ціну, розмір, колір, вагу або активність SKU під FOR UPDATE й RBAC."""
+    is_admin = actor is None or actor.get("role") == "admin"
     with get_connection() as conn, conn.transaction(), conn.cursor() as cur:
-        # 1. Блокуємо рядок SKU-варіанта FOR UPDATE та перевіряємо його існування
+        # 1. Блокуємо SKU FOR UPDATE і перевіряємо статус батьківської моделі
         cur.execute(
             """
-            SELECT id, product_id, sku, size, color, weight_grams, price
-            FROM product_variants
-            WHERE id = %s
-            FOR UPDATE
+            SELECT pv.id, pv.product_id, pv.sku, pv.size, pv.color,
+                   pv.weight_grams, pv.price, pv.is_active,
+                   p.status AS product_status
+            FROM product_variants pv
+            JOIN products p ON p.id = pv.product_id
+            WHERE pv.id = %s
+            FOR UPDATE OF pv
             """,
             (variant_id,),
         )
@@ -1029,7 +1062,13 @@ def update_product_variant(variant_id: int, req: StudioVariantUpdate) -> dict:
         if existing is None:
             raise NotFoundError("SKU-варіант не знайдено")
 
-        # 2. Обчислюємо оновлені параметри з точною Decimal-ціною (NUMERIC(10, 2))
+        if not is_admin and existing["product_status"] in ("published", "archived"):
+            raise ForbiddenError(
+                "Редагувати ціну або параметри SKU опублікованого товару "
+                "може лише адміністратор"
+            )
+
+        # 2. Обчислюємо оновлені параметри з Decimal-ціною та збереженням is_active
         new_size = req.size if req.size is not None else existing["size"]
         new_color = req.color if req.color is not None else existing["color"]
         new_weight = (
@@ -1042,6 +1081,9 @@ def update_product_variant(variant_id: int, req: StudioVariantUpdate) -> dict:
             if req.price is not None
             else existing["price"]
         )
+        new_is_active = (
+            req.is_active if req.is_active is not None else existing["is_active"]
+        )
 
         cur.execute(
             """
@@ -1049,11 +1091,13 @@ def update_product_variant(variant_id: int, req: StudioVariantUpdate) -> dict:
             SET size = %s,
                 color = %s,
                 weight_grams = %s,
-                price = %s
+                price = %s,
+                is_active = %s
             WHERE id = %s
-            RETURNING id, product_id, sku, size, color, weight_grams, price
+            RETURNING id, product_id, sku, size, color,
+                      weight_grams, price, is_active
             """,
-            (new_size, new_color, new_weight, new_price, variant_id),
+            (new_size, new_color, new_weight, new_price, new_is_active, variant_id),
         )
         variant = cur.fetchone()
 
@@ -1143,17 +1187,28 @@ def _load_lookbook_by_id(cur, lookbook_id: int) -> dict:
     }
 
 
-def create_lookbook(req: StudioLookbookCreate) -> dict:
+def create_lookbook(
+    req: StudioLookbookCreate,
+    *,
+    actor: dict | None = None,
+) -> dict:
     """Створити новий образ Lookbook та зберегти його M:N зв'язки з моделями."""
+    is_admin = actor is None or actor.get("role") == "admin"
     try:
         with get_connection() as conn, conn.transaction(), conn.cursor() as cur:
-            # 1. Перевіряємо існування колекції та всіх вказаних моделей
+            # 1. Перевіряємо існування колекції, RBAC на live-колекцію та моделі
             cur.execute(
-                "SELECT id FROM collections WHERE id = %s",
+                "SELECT id, status FROM collections WHERE id = %s",
                 (req.collection_id,),
             )
-            if cur.fetchone() is None:
+            collection = cur.fetchone()
+            if collection is None:
                 raise NotFoundError("Обрану колекцію не знайдено")
+            if not is_admin and collection["status"] in ("published", "archived"):
+                raise ForbiddenError(
+                    "Додавати образи Lookbook до опублікованої колекції "
+                    "може лише адміністратор"
+                )
 
             if req.product_ids:
                 cur.execute(
@@ -1209,18 +1264,26 @@ def create_lookbook(req: StudioLookbookCreate) -> dict:
         raise ConflictError("Образ Lookbook із таким кодом уже існує") from err
 
 
-def update_lookbook(lookbook_id: int, req: StudioLookbookUpdate) -> dict:
+def update_lookbook(
+    lookbook_id: int,
+    req: StudioLookbookUpdate,
+    *,
+    actor: dict | None = None,
+) -> dict:
     """Оновити метадані образу Lookbook та атомарно замінити M:N lookbook_products."""
+    is_admin = actor is None or actor.get("role") == "admin"
     try:
         with get_connection() as conn, conn.transaction(), conn.cursor() as cur:
-            # 1. Блокуємо образ Lookbook FOR UPDATE і перевіряємо його наявність
+            # 1. Блокуємо Lookbook FOR UPDATE і перевіряємо статус його колекції
             cur.execute(
                 """
-                SELECT id, collection_id, code, title, subtitle,
-                       image_url, sort_order, is_active
-                FROM lookbooks
-                WHERE id = %s
-                FOR UPDATE
+                SELECT lb.id, lb.collection_id, lb.code, lb.title, lb.subtitle,
+                       lb.image_url, lb.sort_order, lb.is_active,
+                       c.status AS collection_status
+                FROM lookbooks lb
+                JOIN collections c ON c.id = lb.collection_id
+                WHERE lb.id = %s
+                FOR UPDATE OF lb
                 """,
                 (lookbook_id,),
             )
@@ -1228,14 +1291,29 @@ def update_lookbook(lookbook_id: int, req: StudioLookbookUpdate) -> dict:
             if existing is None:
                 raise NotFoundError("Образ Lookbook не знайдено")
 
+            if not is_admin and existing["collection_status"] in (
+                "published",
+                "archived",
+            ):
+                raise ForbiddenError(
+                    "Змінювати або вимикати опублікований Lookbook "
+                    "може лише адміністратор"
+                )
+
             # 2. Перевіряємо нову колекцію (якщо змінюється) й оновлюємо lookbooks
             if req.collection_id is not None:
                 cur.execute(
-                    "SELECT id FROM collections WHERE id = %s",
+                    "SELECT id, status FROM collections WHERE id = %s",
                     (req.collection_id,),
                 )
-                if cur.fetchone() is None:
+                target_col = cur.fetchone()
+                if target_col is None:
                     raise NotFoundError("Обрану колекцію не знайдено")
+                if not is_admin and target_col["status"] in ("published", "archived"):
+                    raise ForbiddenError(
+                        "Переносити образ Lookbook в опубліковану колекцію "
+                        "може лише адміністратор"
+                    )
 
             new_collection_id = (
                 req.collection_id

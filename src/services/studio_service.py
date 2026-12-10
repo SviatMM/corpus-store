@@ -158,10 +158,15 @@ def update_product(
     }
 
 
-def add_product_variant(product_id: int, req: StudioVariantCreate) -> dict:
+def add_product_variant(
+    product_id: int,
+    req: StudioVariantCreate,
+    *,
+    actor: dict | None = None,
+) -> dict:
     """Додати новий SKU-варіант до моделі з нульовим inventory по всіх локаціях."""
-    # 1. Зберігаємо SKU та рядки залишків у PostgreSQL
-    variant = studio_repo.add_product_variant(product_id, req)
+    # 1. Зберігаємо SKU та рядки залишків у PostgreSQL із перевіркою RBAC
+    variant = studio_repo.add_product_variant(product_id, req, actor=actor)
 
     # 2. Повертаємо створений варіант
     return {
@@ -170,10 +175,15 @@ def add_product_variant(product_id: int, req: StudioVariantCreate) -> dict:
     }
 
 
-def add_product_image(product_id: int, req: StudioImageCreate) -> dict:
+def add_product_image(
+    product_id: int,
+    req: StudioImageCreate,
+    *,
+    actor: dict | None = None,
+) -> dict:
     """Прикріпити зображення до моделі та оновити primary-фото за потреби."""
-    # 1. Зберігаємо запис у product_images
-    image = studio_repo.add_product_image(product_id, req)
+    # 1. Зберігаємо запис у product_images із перевіркою RBAC
+    image = studio_repo.add_product_image(product_id, req, actor=actor)
 
     # 2. Повертаємо збережене фото
     return {
@@ -202,10 +212,15 @@ def upload_media(req: MediaUploadRequest) -> dict:
     }
 
 
-def update_product_variant(variant_id: int, req: StudioVariantUpdate) -> dict:
-    """Оновити ціну, розмір, колір або вагу існуючого SKU-варіанта."""
+def update_product_variant(
+    variant_id: int,
+    req: StudioVariantUpdate,
+    *,
+    actor: dict | None = None,
+) -> dict:
+    """Оновити ціну, розмір, колір, вагу або активність SKU з перевіркою RBAC."""
     # 1. Оновлюємо рядок product_variants у PostgreSQL
-    variant = studio_repo.update_product_variant(variant_id, req)
+    variant = studio_repo.update_product_variant(variant_id, req, actor=actor)
 
     # 2. Повертаємо оновлений SKU та повідомлення для Студії
     return {
@@ -214,10 +229,14 @@ def update_product_variant(variant_id: int, req: StudioVariantUpdate) -> dict:
     }
 
 
-def create_lookbook(req: StudioLookbookCreate) -> dict:
+def create_lookbook(
+    req: StudioLookbookCreate,
+    *,
+    actor: dict | None = None,
+) -> dict:
     """Створити новий образ Lookbook із прив'язкою до колекції та моделей."""
     # 1. Зберігаємо образ і M:N зв'язки lookbook_products у транзакції
-    lookbook = studio_repo.create_lookbook(req)
+    lookbook = studio_repo.create_lookbook(req, actor=actor)
 
     # 2. Повертаємо картку створеного образу
     return {
@@ -226,10 +245,15 @@ def create_lookbook(req: StudioLookbookCreate) -> dict:
     }
 
 
-def update_lookbook(lookbook_id: int, req: StudioLookbookUpdate) -> dict:
+def update_lookbook(
+    lookbook_id: int,
+    req: StudioLookbookUpdate,
+    *,
+    actor: dict | None = None,
+) -> dict:
     """Оновити параметри образу Lookbook та його M:N список моделей."""
     # 1. Оновлюємо запис у lookbooks і синхронізуємо lookbook_products
-    lookbook = studio_repo.update_lookbook(lookbook_id, req)
+    lookbook = studio_repo.update_lookbook(lookbook_id, req, actor=actor)
 
     # 2. Повертаємо оновлену картку образу
     return {

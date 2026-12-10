@@ -4,8 +4,8 @@ import json
 import logging
 from decimal import Decimal, InvalidOperation
 
-from core.config import settings
-from core.exceptions import StoreError, UnauthorizedError
+from core import config as app_config
+from core.exceptions import ForbiddenError, StoreError, UnauthorizedError
 from logic.fulfillment import (
     FulfillmentStrategy,
     StorePickupStrategy,
@@ -19,7 +19,17 @@ from services.cart_service import get_cart_snapshot
 
 logger = logging.getLogger("corpus.order_service")
 
+SANDBOX_PROVIDERS: frozenset[str] = frozenset(
+    {
+        "bogus_bank_sandbox",
+        "monobank_sandbox",
+        "liqpay_sandbox",
+        "stripe_sandbox",
+    }
+)
+
 __all__ = [
+    "SANDBOX_PROVIDERS",
     "FulfillmentStrategy",
     "StorePickupStrategy",
     "WarehouseDeliveryStrategy",
@@ -36,9 +46,17 @@ __all__ = [
 
 def create_order(user_id: int, req: CheckoutRequest) -> dict:
     """Оформити замовлення за обраною стратегією доставки, самовивозу й оплати."""
-    # 1. Визначаємо стратегію виконання і проводимо ACID-оформлення в PostgreSQL
+    # 1. Визначаємо стратегію виконання та блокуємо sandbox-провайдерів у production
     strategy = get_fulfillment_strategy(req.fulfillment_type)
     resolved_provider = "cod" if req.payment_method == "cod" else req.provider
+    if (
+        app_config.settings.app_env == "production"
+        and resolved_provider in SANDBOX_PROVIDERS
+    ):
+        raise ForbiddenError(
+            f"Тестовий платіжний провайдер «{resolved_provider}» "
+            "заборонений у production-середовищі"
+        )
     order = order_repo.checkout_order(
         user_id,
         promo_code=req.promo_code,
@@ -88,7 +106,13 @@ def pay_order(
     req: PayOrderRequest | None = None,
 ) -> dict:
     """Провести тестову банківську оплату (approve/decline) і повернути замовлення."""
-    # 1. Оновлюємо платіж, залишок, ТТН/код і ПРРО в одній ACID-транзакції
+    # 1. У production-середовищі повністю блокуємо sandbox-оплату (/pay)
+    if app_config.settings.app_env == "production":
+        raise ForbiddenError(
+            "Тестова sandbox-оплата заборонена у production-середовищі"
+        )
+
+    # 2. Оновлюємо платіж, залишок, ТТН/код і ПРРО в одній ACID-транзакції
     outcome = req.outcome if req is not None else "approve"
     test_scenario = req.test_scenario if req is not None else None
     paid = order_repo.pay_order_sandbox(
@@ -98,7 +122,7 @@ def pay_order(
         test_scenario=test_scenario,
     )
 
-    # 2. Повертаємо деталі оплати разом з актуальною історією замовлень
+    # 3. Повертаємо деталі оплати разом з актуальною історією замовлень
     return {
         "paid": paid,
         "orders": order_repo.load_user_orders(user_id),
@@ -126,7 +150,7 @@ def create_bank_session(user_id: int, user_email: str, order_id: int) -> dict:
         "amount": invoice["amount"],
         "status": invoice["status"],
         "payment_url": invoice["payment_url"],
-        "bank_dashboard_url": settings.bank_public_url,
+        "bank_dashboard_url": app_config.settings.bank_public_url,
     }
 
 
@@ -166,13 +190,19 @@ def process_bank_webhook(raw_body: bytes, signature: str) -> dict:
         reason=payload.get("reason"),
     )
 
-    # 3. Якщо оплата прийшла після закінчення резерву — одразу повертаємо кошти
+    # 3. Якщо оплата прийшла після скасування або закінчення резерву — повертаємо кошти
     if result.get("refund_needed") and result.get("invoice_id"):
         late_invoice_id = str(result["invoice_id"])
-        refund_reason = (
-            f"Автоповернення: резерв замовлення №{order_id} "
-            "минув до підтвердження оплати"
-        )
+        if result.get("skipped_status") == "cancelled":
+            refund_reason = (
+                f"Автоповернення: замовлення №{order_id} "
+                "було скасовано до підтвердження оплати"
+            )
+        else:
+            refund_reason = (
+                f"Автоповернення: резерв замовлення №{order_id} "
+                "минув до підтвердження оплати"
+            )
         try:
             result["bank_refund"] = bank_client.refund_bank_invoice(
                 invoice_id=late_invoice_id,

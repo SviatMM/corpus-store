@@ -19,6 +19,7 @@ from logic.payment import (
 from logic.promo import calculate_discount
 from repositories.order_repo import (
     _attach_order_relations,
+    _release_promo_usage_in_tx,
     _resolve_source_location,
     format_order_header,
     release_expired_reservations,
@@ -237,6 +238,7 @@ def create_pos_order(
         cur.execute(
             """
             SELECT pv.id AS variant_id, pv.sku, pv.size, pv.color, pv.price,
+                   pv.is_active AS variant_is_active,
                    p.name, p.is_active, p.status
             FROM product_variants pv
             JOIN products p ON p.id = pv.product_id
@@ -251,9 +253,14 @@ def create_pos_order(
 
         items_to_buy = []
         for var in variants:
-            if not var["is_active"] or var["status"] != "published":
+            if (
+                not var["is_active"]
+                or not var["variant_is_active"]
+                or var["status"] != "published"
+            ):
                 raise StoreError(
-                    f"Товар «{var['name']}» наразі недоступний для продажу"
+                    f"Товар «{var['name']}» ({var['size']}) "
+                    "наразі недоступний для продажу"
                 )
             row_item = dict(var)
             row_item["quantity"] = qty_by_variant[var["variant_id"]]
@@ -496,7 +503,19 @@ def create_pos_order(
         payment_id = cur.fetchone()["id"]
 
         # 7. Для POS-терміналу одразу видаємо чек ПРРО і пишемо події в outbox
-        if is_pos_terminal:
+        if pay_status == "succeeded":
+            write_outbox(
+                cur,
+                "payment",
+                payment_id,
+                "payment.succeeded",
+                {
+                    "order_id": order_id,
+                    "amount": str(total),
+                    "provider": req.payment_method,
+                    "channel": req.channel,
+                },
+            )
             rcpt = build_fiscal_receipt(order_id, payment_id, receipt_type="sell")
             cur.execute(
                 """
@@ -555,7 +574,7 @@ def update_order_status(
         # 1. Блокуємо замовлення FOR UPDATE і перевіряємо RBAC-область менеджера
         cur.execute(
             """
-            SELECT o.id, o.status, o.fulfillment_location_id,
+            SELECT o.id, o.status, o.fulfillment_location_id, o.promo_code_id,
                    s.source_location_id, s.fulfillment_type, s.carrier,
                    s.tracking_number, l.code AS location_code
             FROM orders o
@@ -662,6 +681,9 @@ def update_order_status(
                         ),
                     )
 
+            if not was_paid and order["promo_code_id"] is not None:
+                _release_promo_usage_in_tx(cur, [order["promo_code_id"]])
+
             final_status = "refunded" if was_paid else "cancelled"
             cur.execute(
                 """
@@ -717,6 +739,16 @@ def update_order_status(
             and payment is not None
             and payment["status"] == "pending"
         )
+        if (
+            should_mark_paid
+            and payment is not None
+            and payment["provider"] == "corpus_bank"
+            and payment["status"] != "succeeded"
+        ):
+            raise ConflictError(
+                "Оплату через CORPUS BANK неможливо підтвердити вручну — "
+                "дочекайтеся підписаного банківського вебхука"
+            )
         if current_status == "pending":
             is_cod = payment is not None and payment["provider"] == "cod"
             if not mark_paid and not is_cod:
@@ -808,33 +840,43 @@ def update_order_status(
             (ship_status, tracking_no, ship_status, order_id),
         )
 
+        newly_marked_paid = False
         if (
             should_mark_paid
             and payment is not None
             and payment["status"] != "succeeded"
         ):
             cur.execute(
-                "UPDATE payments SET status = 'succeeded' WHERE id = %s",
+                """
+                UPDATE payments
+                SET status = 'succeeded'
+                WHERE id = %s AND status <> 'succeeded'
+                RETURNING id
+                """,
                 (payment["id"],),
             )
-            rcpt = build_fiscal_receipt(order_id, payment["id"], receipt_type="sell")
-            cur.execute(
-                """
-                INSERT INTO fiscal_receipts (
-                    order_id, payment_id, receipt_type, fiscal_code, qr_url, status
+            if cur.fetchone() is not None:
+                newly_marked_paid = True
+                rcpt = build_fiscal_receipt(
+                    order_id, payment["id"], receipt_type="sell"
                 )
-                VALUES (%s, %s, %s, %s, %s, %s)
-                ON CONFLICT (order_id, receipt_type) DO NOTHING
-                """,
-                (
-                    rcpt["order_id"],
-                    rcpt["payment_id"],
-                    rcpt["receipt_type"],
-                    rcpt["fiscal_code"],
-                    rcpt["qr_url"],
-                    rcpt["status"],
-                ),
-            )
+                cur.execute(
+                    """
+                    INSERT INTO fiscal_receipts (
+                        order_id, payment_id, receipt_type, fiscal_code, qr_url, status
+                    )
+                    VALUES (%s, %s, %s, %s, %s, %s)
+                    ON CONFLICT (order_id, receipt_type) DO NOTHING
+                    """,
+                    (
+                        rcpt["order_id"],
+                        rcpt["payment_id"],
+                        rcpt["receipt_type"],
+                        rcpt["fiscal_code"],
+                        rcpt["qr_url"],
+                        rcpt["status"],
+                    ),
+                )
 
         write_outbox(
             cur,
@@ -844,23 +886,39 @@ def update_order_status(
             {
                 "order_id": order_id,
                 "status": new_status,
-                "mark_paid": should_mark_paid,
+                "mark_paid": newly_marked_paid,
                 "actor_user_id": actor["id"],
             },
         )
         return _load_admin_order_by_id(cur, order_id)
 
 
-def search_customers(query: str = "", limit: int = 30) -> list[dict]:
-    """Шукати покупців за email, ПІБ або телефоном з екранованим ILIKE."""
+def search_customers(
+    query: str = "",
+    limit: int = 30,
+    *,
+    actor: dict | None = None,
+    location_id: int | None = None,
+) -> list[dict]:
+    """Шукати покупців за email, ПІБ або телефоном із RBAC-областю менеджера."""
     clean_q = (query or "").strip()
+    effective_location_id = location_id
+    if (
+        effective_location_id is None
+        and actor is not None
+        and actor.get("role") == "manager"
+        and actor.get("location_id") is not None
+    ):
+        effective_location_id = actor["location_id"]
+
     with get_connection() as conn, conn.cursor() as cur:
         # 1. Будуємо запит пошуку клієнтів із підрахунком кількості замовлень
         params: list = []
-        where_extra = ""
+        where_extra_parts: list[str] = []
         if clean_q:
             pattern = f"%{escape_ilike(clean_q)}%"
-            where_extra = r"""
+            where_extra_parts.append(
+                r"""
                 AND (
                     u.email ILIKE %s ESCAPE '\'
                     OR u.full_name ILIKE %s ESCAPE '\'
@@ -868,9 +926,27 @@ def search_customers(query: str = "", limit: int = 30) -> list[dict]:
                     OR u.first_name ILIKE %s ESCAPE '\'
                     OR COALESCE(u.phone, '') ILIKE %s ESCAPE '\'
                 )
-            """
+                """
+            )
             params.extend([pattern] * 5)
+        if effective_location_id is not None:
+            where_extra_parts.append(
+                """
+                AND EXISTS (
+                    SELECT 1
+                    FROM orders loc_o
+                    LEFT JOIN shipments loc_s ON loc_s.order_id = loc_o.id
+                    WHERE loc_o.user_id = u.id
+                      AND (
+                          loc_o.fulfillment_location_id = %s
+                          OR loc_s.source_location_id = %s
+                      )
+                )
+                """
+            )
+            params.extend([effective_location_id, effective_location_id])
         params.append(limit)
+        where_extra = "\n".join(where_extra_parts)
 
         cur.execute(
             f"""
@@ -1344,6 +1420,7 @@ def get_sales_analytics(location_id: int | None = None) -> dict:
             JOIN products p ON p.id = pv.product_id
             WHERE p.status = 'published'
               AND p.is_active = TRUE
+              AND pv.is_active = TRUE
               AND l.is_active = TRUE
               AND (i.stock_qty - i.reserved_qty) <= 3
               {inv_loc_extra}

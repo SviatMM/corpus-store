@@ -420,16 +420,22 @@ def test_live_corpus_crm_auth_events_back_in_stock_and_tickets() -> None:
 
     # 3. Підписана подія payment.succeeded: дедуплікація та авто-VIP (>= 25000 UAH)
     synth_uid = 900_000 + (int(time.time()) % 90_000)
+    synth_order_id = synth_uid
     synth_email = f"e2e-crm-{synth_uid}@test.corpusterrae.ua"
     synth_sku = f"CT-BIS-{synth_uid}"
     event_id = str(uuid.uuid4())
     supply_event_id = str(uuid.uuid4())
+    order_state_ns = uuid.UUID("7c8b2e5a-4f10-4b88-9b71-2a3d4e5f6a7b")
+    order_paid_marker = str(uuid.uuid5(order_state_ns, f"order:{synth_order_id}:paid"))
     try:
         pay_event = {
             "event_id": event_id,
             "event_type": "payment.succeeded",
             "source_service": "corpus_terrae",
-            "payload": {"order_id": 999111, "tracking_number": "20450999999999"},
+            "payload": {
+                "order_id": synth_order_id,
+                "tracking_number": "20450999999999",
+            },
             "customer": {
                 "external_user_id": synth_uid,
                 "email": synth_email,
@@ -438,7 +444,7 @@ def test_live_corpus_crm_auth_events_back_in_stock_and_tickets() -> None:
                 "tier": "standard",
             },
             "order": {
-                "order_id": 999111,
+                "order_id": synth_order_id,
                 "status": "paid",
                 "total": "26500.00",
                 "channel": "web",
@@ -578,7 +584,7 @@ def test_live_corpus_crm_auth_events_back_in_stock_and_tickets() -> None:
             )
             cur.execute(
                 "DELETE FROM processed_events WHERE event_id = ANY(%s::uuid[])",
-                ([event_id, supply_event_id],),
+                ([event_id, supply_event_id, order_paid_marker],),
             )
             cur.execute(
                 "DELETE FROM crm_sessions WHERE revoked_at IS NOT NULL "

@@ -45,9 +45,6 @@ def validate_promo(
         return {
             "valid": False,
             "code": req.code,
-            "discount_type": None,
-            "discount_value": None,
-            "min_order_total": None,
             "discount_amount": 0.0,
             "error": f"Промокод «{req.code}» не знайдено",
         }
@@ -73,10 +70,7 @@ def validate_promo(
     except ValueError as err:
         return {
             "valid": False,
-            "code": promo["code"],
-            "discount_type": promo["discount_type"],
-            "discount_value": money_float(promo["discount_value"]),
-            "min_order_total": money_float(min_total),
+            "code": req.code,
             "discount_amount": 0.0,
             "error": str(err),
         }

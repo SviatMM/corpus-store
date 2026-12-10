@@ -21,17 +21,18 @@ _SORT_ORDER_SQL: dict[str, str] = {
         "SELECT 1 FROM product_variants pv "
         "JOIN inventory inv ON inv.variant_id = pv.id "
         "JOIN locations loc ON loc.id = inv.location_id "
-        "WHERE pv.product_id = p.id AND loc.is_active = TRUE "
+        "WHERE pv.product_id = p.id AND pv.is_active = TRUE "
+        "AND loc.is_active = TRUE "
         "AND (inv.stock_qty - inv.reserved_qty) > 0"
         ") THEN 1 ELSE 0 END DESC, p.id ASC"
     ),
     "price_asc": (
         "(SELECT MIN(pv.price) FROM product_variants pv "
-        "WHERE pv.product_id = p.id) ASC NULLS LAST, p.id ASC"
+        "WHERE pv.product_id = p.id AND pv.is_active = TRUE) ASC NULLS LAST, p.id ASC"
     ),
     "price_desc": (
         "(SELECT MIN(pv.price) FROM product_variants pv "
-        "WHERE pv.product_id = p.id) DESC NULLS LAST, p.id ASC"
+        "WHERE pv.product_id = p.id AND pv.is_active = TRUE) DESC NULLS LAST, p.id ASC"
     ),
     "newest": "p.id DESC",
 }
@@ -91,12 +92,13 @@ def attach_product_relations(cur, products: list[dict]) -> list[dict]:
         by_prod[prod["id"]] = prod
     product_ids = list(by_prod.keys())
 
-    # 2. Завантажуємо всі SKU-варіанти одним запитом
+    # 2. Завантажуємо всі активні SKU-варіанти одним запитом
     cur.execute(
         """
         SELECT id, product_id, sku, size, color, weight_grams, price
         FROM product_variants
         WHERE product_id = ANY(%s)
+          AND is_active = TRUE
         ORDER BY id
         """,
         (product_ids,),
@@ -240,6 +242,7 @@ def _build_product_filters(
                 OR EXISTS (
                     SELECT 1 FROM product_variants pv
                     WHERE pv.product_id = p.id
+                      AND pv.is_active = TRUE
                       AND (
                           pv.size ILIKE %s ESCAPE '\'
                           OR pv.color ILIKE %s ESCAPE '\'
@@ -251,8 +254,8 @@ def _build_product_filters(
         )
         params.extend([pattern] * 6)
 
-    # 4. Об'єднуємо фасетні фільтри SKU та залишків в один атомарний EXISTS
-    variant_conditions: list[str] = ["pv.product_id = p.id"]
+    # 4. Об'єднуємо фільтр активних SKU, фасети та залишки в один атомарний EXISTS
+    variant_conditions: list[str] = ["pv.product_id = p.id", "pv.is_active = TRUE"]
     variant_params: list[object] = []
 
     clean_size = (size or "").strip()
@@ -302,12 +305,11 @@ def _build_product_filters(
             """
         )
 
-    if len(variant_conditions) > 1:
-        variant_where = " AND ".join(variant_conditions)
-        conditions.append(
-            f"EXISTS (SELECT 1 FROM product_variants pv WHERE {variant_where})"
-        )
-        params.extend(variant_params)
+    variant_where = " AND ".join(variant_conditions)
+    conditions.append(
+        f"EXISTS (SELECT 1 FROM product_variants pv WHERE {variant_where})"
+    )
+    params.extend(variant_params)
 
     # 5. Повертаємо готовий параметризований WHERE та значення параметрів
     return "WHERE " + " AND ".join(conditions), params
@@ -441,7 +443,9 @@ def get_catalog_facets() -> dict:
                 MAX(pv.price) AS max_price
             FROM product_variants pv
             JOIN products p ON p.id = pv.product_id
-            WHERE p.is_active = TRUE AND p.status = 'published'
+            WHERE p.is_active = TRUE
+              AND p.status = 'published'
+              AND pv.is_active = TRUE
             """
         )
         agg = cur.fetchone() or {}
@@ -657,7 +661,10 @@ def get_variant_stock_summary(
                 JOIN locations l ON l.id = %s AND l.is_active = TRUE
                 LEFT JOIN inventory inv
                     ON inv.variant_id = pv.id AND inv.location_id = l.id
-                WHERE pv.id = %s AND p.is_active = TRUE AND p.status = 'published'
+                WHERE pv.id = %s
+                  AND pv.is_active = TRUE
+                  AND p.is_active = TRUE
+                  AND p.status = 'published'
                 """,
                 (location_id, variant_id),
             )
@@ -671,7 +678,10 @@ def get_variant_stock_summary(
                 FROM product_variants pv
                 JOIN products p ON p.id = pv.product_id
                 LEFT JOIN inventory inv ON inv.variant_id = pv.id
-                WHERE pv.id = %s AND p.is_active = TRUE AND p.status = 'published'
+                WHERE pv.id = %s
+                  AND pv.is_active = TRUE
+                  AND p.is_active = TRUE
+                  AND p.status = 'published'
                 GROUP BY pv.id, p.name
                 """,
                 (variant_id,),

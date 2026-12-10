@@ -40,13 +40,46 @@ def format_order_header(row: dict, duplicate: bool = False) -> dict:
     }
 
 
+def _release_promo_usage_in_tx(cur, promo_code_ids: list[int | None]) -> None:
+    """Атомарно зменшити promo_codes.used_count для скасованих/прострочених pending."""
+    counts: dict[int, int] = {}
+    for raw_pid in promo_code_ids:
+        if raw_pid is not None:
+            pid = int(raw_pid)
+            counts[pid] = counts.get(pid, 0) + 1
+    if not counts:
+        return
+
+    # 1. Блокуємо рядки promo_codes в ORDER BY id FOR UPDATE (захист від Deadlock)
+    sorted_ids = sorted(counts.keys())
+    cur.execute(
+        """
+        SELECT id
+        FROM promo_codes
+        WHERE id = ANY(%s)
+        ORDER BY id
+        FOR UPDATE
+        """,
+        (sorted_ids,),
+    )
+    for pid in sorted_ids:
+        cur.execute(
+            """
+            UPDATE promo_codes
+            SET used_count = GREATEST(0, used_count - %s)
+            WHERE id = %s
+            """,
+            (counts[pid], pid),
+        )
+
+
 def release_expired_reservations() -> int:
     """Атомарно зняти прострочені 15-хв резерви pending-замовлень без Deadlock."""
     with get_connection() as conn, conn.transaction(), conn.cursor() as cur:
         # 1. Блокуємо прострочені pending-замовлення без очікування чужих транзакцій
         cur.execute(
             """
-            SELECT o.id, s.source_location_id
+            SELECT o.id, s.source_location_id, o.promo_code_id
             FROM orders o
             JOIN shipments s ON s.order_id = o.id
             WHERE o.status = 'pending'
@@ -62,6 +95,7 @@ def release_expired_reservations() -> int:
 
         expired_order_ids = [row["id"] for row in expired_rows]
         loc_by_order = {row["id"]: row["source_location_id"] for row in expired_rows}
+        expired_promo_ids = [row["promo_code_id"] for row in expired_rows]
 
         # 2. Збираємо всі пари (location_id, variant_id) і блокуємо одним запитом
         cur.execute(
@@ -104,7 +138,10 @@ def release_expired_reservations() -> int:
                     (qty_by_inv_key[(loc_id, var_id)], loc_id, var_id),
                 )
 
-        # 3. Переводимо прострочені замовлення, доставки та платежі у стан expired
+        # 3. Повертаємо лічильники promo_codes.used_count для прострочених pending
+        _release_promo_usage_in_tx(cur, expired_promo_ids)
+
+        # 4. Переводимо прострочені замовлення, доставки та платежі у стан expired
         cur.execute(
             """
             UPDATE orders
@@ -413,7 +450,27 @@ def checkout_order(
             if existing is not None:
                 return existing
 
-            # 2. Завантажуємо профіль покупця, точку виконання і позиції кошика
+            # 2. Блокуємо рядки кошика користувача FOR UPDATE проти гонки чекауту
+            cur.execute(
+                """
+                SELECT c.id
+                FROM cart_items c
+                WHERE c.user_id = %s
+                ORDER BY c.id
+                FOR UPDATE
+                """,
+                (user_id,),
+            )
+            locked_cart_rows = cur.fetchall()
+            if not locked_cart_rows:
+                existing_after_wait = _load_full_order_by_idempotency(
+                    cur, user_id, idem_key, duplicate=True
+                )
+                if existing_after_wait is not None:
+                    return existing_after_wait
+                raise StoreError("Кошик порожній — додайте речі перед оформленням")
+
+            # 3. Завантажуємо профіль покупця, точку виконання і позиції кошика
             cur.execute(
                 """
                 SELECT id, full_name, last_name, first_name, middle_name, phone
@@ -427,6 +484,7 @@ def checkout_order(
             cur.execute(
                 """
                 SELECT pv.id AS variant_id, pv.sku, pv.size, pv.color, pv.price,
+                       pv.is_active AS variant_is_active,
                        p.name, p.is_active, c.quantity
                 FROM cart_items c
                 JOIN product_variants pv ON pv.id = c.variant_id
@@ -441,9 +499,10 @@ def checkout_order(
                 raise StoreError("Кошик порожній — додайте речі перед оформленням")
 
             for item in items_to_buy:
-                if not item["is_active"]:
+                if not item["is_active"] or not item["variant_is_active"]:
                     raise StoreError(
-                        f"Товар «{item['name']}» наразі недоступний для замовлення"
+                        f"Товар «{item['name']}» ({item['size']}) "
+                        "наразі недоступний для замовлення"
                     )
 
             # 3. Блокуємо inventory в ORDER BY variant_id FOR UPDATE і звіряємо залишки
@@ -855,8 +914,24 @@ def checkout_order(
         raise ConflictError("Конфлікт унікальності при оформленні замовлення") from err
 
 
-def _expire_locked_order_in_tx(cur, order_id: int) -> None:
+def _expire_locked_order_in_tx(
+    cur,
+    order_id: int,
+    *,
+    promo_code_id: int | None = None,
+) -> None:
     """Перевести заблоковане прострочене замовлення в expired і звільнити резерв."""
+    # 1. Звільняємо зарезервовані залишки на локації відправлення під FOR UPDATE
+    resolved_promo_id = promo_code_id
+    if resolved_promo_id is None:
+        cur.execute(
+            "SELECT promo_code_id FROM orders WHERE id = %s",
+            (order_id,),
+        )
+        ord_row = cur.fetchone()
+        if ord_row is not None:
+            resolved_promo_id = ord_row["promo_code_id"]
+
     cur.execute(
         "SELECT source_location_id FROM shipments WHERE order_id = %s",
         (order_id,),
@@ -899,6 +974,8 @@ def _expire_locked_order_in_tx(cur, order_id: int) -> None:
                     ),
                 )
 
+    # 2. Повертаємо лічильник промокоду та переводимо замовлення у стан expired
+    _release_promo_usage_in_tx(cur, [resolved_promo_id])
     cur.execute(
         "UPDATE orders SET status = 'expired', reserved_until = NULL WHERE id = %s",
         (order_id,),
@@ -937,7 +1014,7 @@ def pay_order_sandbox(
         # 1. Блокуємо замовлення FOR UPDATE для обох сценаріїв (approve і decline)
         cur.execute(
             """
-            SELECT id, status, total, reserved_until
+            SELECT id, status, total, reserved_until, promo_code_id
             FROM orders
             WHERE id = %s AND user_id = %s
             FOR UPDATE
@@ -988,7 +1065,9 @@ def pay_order_sandbox(
         if order["reserved_until"] is not None and order[
             "reserved_until"
         ] < datetime.now(UTC):
-            _expire_locked_order_in_tx(cur, order_id)
+            _expire_locked_order_in_tx(
+                cur, order_id, promo_code_id=order["promo_code_id"]
+            )
             expired_triggered = True
         elif outcome == "decline":
             # 3. Для decline фіксуємо невдалу спробу оплати й подію в outbox_events
@@ -1188,7 +1267,7 @@ def cancel_order(user_id: int, order_id: int) -> dict:
         # 1. Перевіряємо власника і статус замовлення під блокуванням FOR UPDATE
         cur.execute(
             """
-            SELECT id, status, total
+            SELECT id, status, total, promo_code_id
             FROM orders
             WHERE id = %s AND user_id = %s
             FOR UPDATE
@@ -1282,7 +1361,11 @@ def cancel_order(user_id: int, order_id: int) -> dict:
                     (row["quantity"], source_loc_id, row["variant_id"]),
                 )
 
-        # 3. Оновлюємо статуси orders, shipments, payments і видаємо чек повернення
+        # 3. Для неоплаченого замовлення повертаємо лічильник promo_codes.used_count
+        if not was_paid and order["promo_code_id"] is not None:
+            _release_promo_usage_in_tx(cur, [order["promo_code_id"]])
+
+        # 4. Оновлюємо статуси orders, shipments, payments і видаємо чек повернення
         new_status = "refunded" if was_paid else "cancelled"
         cur.execute(
             """
@@ -1466,7 +1549,7 @@ def settle_order_from_bank_webhook(
         # 1. Блокуємо замовлення FOR UPDATE і відсіюємо незнайомі типи подій
         cur.execute(
             """
-            SELECT id, status, total
+            SELECT id, status, total, reserved_until, promo_code_id
             FROM orders
             WHERE id = %s
             FOR UPDATE
@@ -1499,7 +1582,6 @@ def settle_order_from_bank_webhook(
         )
         if (
             payment_row is not None
-            and payment_row["provider"] == "corpus_bank"
             and attached_id
             and not attached_id.startswith("PSP-")
             and attached_id != invoice_id
@@ -1558,7 +1640,12 @@ def settle_order_from_bank_webhook(
 
         if order["status"] == "paid":
             return {"ok": True, "order_id": order_id, "already_paid": True}
-        if order["status"] == "expired":
+        if order["status"] in ("expired", "cancelled"):
+            late_reason = (
+                "order_cancelled_before_webhook"
+                if order["status"] == "cancelled"
+                else "order_expired_before_webhook"
+            )
             write_outbox(
                 cur,
                 "order",
@@ -1568,7 +1655,35 @@ def settle_order_from_bank_webhook(
                     "order_id": order_id,
                     "invoice_id": invoice_id,
                     "bank_receipt_code": bank_receipt_code,
-                    "reason": "order_expired_before_webhook",
+                    "reason": late_reason,
+                },
+            )
+            return {
+                "ok": True,
+                "order_id": order_id,
+                "skipped_status": order["status"],
+                "refund_needed": True,
+                "invoice_id": invoice_id,
+            }
+        if order["status"] != "pending":
+            return {"ok": True, "order_id": order_id, "skipped_status": order["status"]}
+
+        if order["reserved_until"] is not None and order[
+            "reserved_until"
+        ] < datetime.now(UTC):
+            _expire_locked_order_in_tx(
+                cur, order_id, promo_code_id=order["promo_code_id"]
+            )
+            write_outbox(
+                cur,
+                "order",
+                order_id,
+                "payment.late_webhook_refund_needed",
+                {
+                    "order_id": order_id,
+                    "invoice_id": invoice_id,
+                    "bank_receipt_code": bank_receipt_code,
+                    "reason": "order_reservation_expired_before_webhook",
                 },
             )
             return {
@@ -1578,8 +1693,11 @@ def settle_order_from_bank_webhook(
                 "refund_needed": True,
                 "invoice_id": invoice_id,
             }
-        if order["status"] != "pending":
-            return {"ok": True, "order_id": order_id, "skipped_status": order["status"]}
+
+        if payment_row is None:
+            raise ConflictError(
+                f"Для замовлення №{order_id} не знайдено платіжного запису"
+            )
 
         # 3. Списуємо залишок і резерв локації (ORDER BY variant_id FOR UPDATE)
         cur.execute(
@@ -1593,6 +1711,10 @@ def settle_order_from_bank_webhook(
             (order_id,),
         )
         ship_meta = cur.fetchone()
+        if ship_meta is None:
+            raise ConflictError(
+                f"Для замовлення №{order_id} не знайдено запису доставки"
+            )
 
         cur.execute(
             """
@@ -1633,31 +1755,22 @@ def settle_order_from_bank_webhook(
             )
 
         # 4. Оновлюємо payments, orders, shipments (ТТН / код самовивозу)
-        if payment_row is not None:
-            cur.execute(
-                """
-                UPDATE payments
-                SET status = 'succeeded',
-                    provider = 'corpus_bank',
-                    provider_payment_id = %s
-                WHERE id = %s
-                RETURNING id, provider, provider_payment_id, amount, currency, status
-                """,
-                (invoice_id, payment_row["id"]),
-            )
-        else:
-            cur.execute(
-                """
-                UPDATE payments
-                SET status = 'succeeded',
-                    provider = 'corpus_bank',
-                    provider_payment_id = %s
-                WHERE order_id = %s
-                RETURNING id, provider, provider_payment_id, amount, currency, status
-                """,
-                (invoice_id, order_id),
-            )
+        cur.execute(
+            """
+            UPDATE payments
+            SET status = 'succeeded',
+                provider = 'corpus_bank',
+                provider_payment_id = %s
+            WHERE id = %s
+            RETURNING id, provider, provider_payment_id, amount, currency, status
+            """,
+            (invoice_id, payment_row["id"]),
+        )
         payment = cur.fetchone()
+        if payment is None:
+            raise ConflictError(
+                f"Не вдалося оновити платіжний запис замовлення №{order_id}"
+            )
 
         cur.execute(
             "UPDATE orders SET status = 'paid', reserved_until = NULL WHERE id = %s",
@@ -1813,6 +1926,7 @@ def repeat_order_to_cart(user_id: int, order_id: int) -> dict:
                    oi.size_and_color,
                    oi.quantity,
                    pv.id AS live_variant_id,
+                   pv.is_active AS variant_is_active,
                    p.is_active AS product_is_active,
                    p.status AS product_status,
                    COALESCE(stock.free_qty, 0) AS free_qty
@@ -1848,7 +1962,11 @@ def repeat_order_to_cart(user_id: int, order_id: int) -> dict:
                 )
                 continue
 
-            if not item["product_is_active"] or item["product_status"] != "published":
+            if (
+                not item["product_is_active"]
+                or not item["variant_is_active"]
+                or item["product_status"] != "published"
+            ):
                 skipped.append(
                     {
                         "variant_id": item["variant_id"],

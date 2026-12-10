@@ -1,11 +1,22 @@
 """Ініціалізація 29 таблиць PostgreSQL, сідінг CORPUS TERRAE і синхронізація фото."""
 
+import os
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 
+from core import config as app_config
 from core.security import hash_password
 from db.connection import get_connection
+
+
+def _is_production_env() -> bool:
+    """Перевірити, чи працює застосунок у production-середовищі."""
+    return (
+        app_config.settings.app_env == "production"
+        or os.getenv("APP_ENV", "").strip().lower() == "production"
+    )
+
 
 SCHEMA_SQL_PATH = Path(__file__).parent / "schema.sql"
 
@@ -1384,82 +1395,88 @@ def init_db() -> None:
                 (code, d_type, d_val, min_total, valid_until),
             )
 
-        # 6. Створюємо персонал (admin + 4 менеджери магазинів) і тестового клієнта
-        for (
-            email,
-            raw_pwd,
-            last_name,
-            first_name,
-            middle_name,
-            phone,
-            role,
-            tier,
-            loc_code,
-        ) in SEED_STAFF_AND_DEMO_USERS:
-            loc_id = loc_ids.get(loc_code) if loc_code else None
-            full_name = f"{last_name} {first_name}".strip()
-            cur.execute("SELECT id FROM users WHERE LOWER(email) = %s", (email,))
-            existing_u = cur.fetchone()
-            if existing_u is None:
-                cur.execute(
-                    """
-                    INSERT INTO users (
-                        email, password_hash, full_name, last_name, first_name,
-                        middle_name, phone, role, customer_tier, location_id
-                    )
-                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-                    RETURNING id
-                    """,
-                    (
-                        email,
-                        hash_password(raw_pwd),
-                        full_name,
-                        last_name,
-                        first_name,
-                        middle_name,
-                        phone,
-                        role,
-                        tier,
-                        loc_id,
-                    ),
-                )
-                uid = cur.fetchone()["id"]
-                if email == "client@corpusterrae.ua":
+        # 6. У development-середовищі додаємо стартовий персонал (у prod — заборонено)
+        if not _is_production_env():
+            for (
+                email,
+                raw_pwd,
+                last_name,
+                first_name,
+                middle_name,
+                phone,
+                role,
+                tier,
+                loc_code,
+            ) in SEED_STAFF_AND_DEMO_USERS:
+                loc_id = loc_ids.get(loc_code) if loc_code else None
+                full_name = f"{last_name} {first_name}".strip()
+                cur.execute("SELECT id FROM users WHERE LOWER(email) = %s", (email,))
+                existing_u = cur.fetchone()
+                if existing_u is None:
                     cur.execute(
                         """
-                        INSERT INTO addresses (
-                            user_id, carrier, city, branch_or_street,
-                            recipient_name, recipient_last_name,
-                            recipient_first_name, recipient_middle_name,
-                            recipient_phone, is_default
+                        INSERT INTO users (
+                            email, password_hash, full_name, last_name, first_name,
+                            middle_name, phone, role, customer_tier, location_id
                         )
-                        VALUES (
-                            %s, 'NovaPoshta', 'м. Київ, Київська обл.',
-                            'Відділення №15', %s, %s, %s, %s, %s, TRUE
-                        )
+                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                        RETURNING id
                         """,
-                        (uid, full_name, last_name, first_name, middle_name, phone),
+                        (
+                            email,
+                            hash_password(raw_pwd),
+                            full_name,
+                            last_name,
+                            first_name,
+                            middle_name,
+                            phone,
+                            role,
+                            tier,
+                            loc_id,
+                        ),
                     )
-            else:
-                cur.execute(
-                    """
-                    UPDATE users
-                    SET last_name = COALESCE(NULLIF(last_name, ''), %s),
-                        first_name = COALESCE(NULLIF(first_name, ''), %s),
-                        middle_name = COALESCE(middle_name, %s),
-                        location_id = COALESCE(location_id, %s),
-                        customer_tier = %s
-                    WHERE id = %s
-                    """,
-                    (
-                        last_name,
-                        first_name,
-                        middle_name,
-                        loc_id,
-                        tier,
-                        existing_u["id"],
-                    ),
-                )
+                    uid = cur.fetchone()["id"]
+                    if email == "client@corpusterrae.ua":
+                        cur.execute(
+                            """
+                            INSERT INTO addresses (
+                                user_id, carrier, city, branch_or_street,
+                                recipient_name, recipient_last_name,
+                                recipient_first_name, recipient_middle_name,
+                                recipient_phone, is_default
+                            )
+                            VALUES (
+                                %s, 'NovaPoshta', 'м. Київ, Київська обл.',
+                                'Відділення №15', %s, %s, %s, %s, %s, TRUE
+                            )
+                            """,
+                            (
+                                uid,
+                                full_name,
+                                last_name,
+                                first_name,
+                                middle_name,
+                                phone,
+                            ),
+                        )
+                else:
+                    cur.execute(
+                        """
+                        UPDATE users
+                        SET last_name = COALESCE(NULLIF(last_name, ''), %s),
+                            first_name = COALESCE(NULLIF(first_name, ''), %s),
+                            middle_name = COALESCE(middle_name, %s),
+                            location_id = COALESCE(location_id, %s)
+                        WHERE id = %s
+                        """,
+                        (
+                            last_name,
+                            first_name,
+                            middle_name,
+                            loc_id,
+                            existing_u["id"],
+                        ),
+                    )
 
         # 7. Синхронізуємо колекції (M:N), чернетки LOT 005 і 6 образів Lookbook
         cur.execute(

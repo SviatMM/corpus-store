@@ -48,7 +48,10 @@ def load_user_cart(
                 ORDER BY pi.is_primary DESC, pi.sort_order, pi.id
                 LIMIT 1
             ) img ON TRUE
-            WHERE c.user_id = %s AND p.is_active = TRUE AND p.status = 'published'
+            WHERE c.user_id = %s
+              AND pv.is_active = TRUE
+              AND p.is_active = TRUE
+              AND p.status = 'published'
             ORDER BY c.id
             """,
             (target_loc_id, user_id),
@@ -76,6 +79,7 @@ def get_cart_item_quantity(user_id: int, variant_id: int) -> int:
             JOIN product_variants pv ON pv.id = c.variant_id
             JOIN products p ON p.id = pv.product_id
             WHERE c.user_id = %s AND c.variant_id = %s
+              AND pv.is_active = TRUE
               AND p.is_active = TRUE AND p.status = 'published'
             """,
             (user_id, variant_id),

@@ -131,20 +131,22 @@ def relay_pending_crm_events(
     dispatch_fn: Callable[[dict], dict],
     *,
     limit: int = 50,
+    max_attempts: int = 5,
+    lease_seconds: int = 60,
 ) -> dict:
-    """Атомарно вибрати pending-події CRM (FOR UPDATE SKIP LOCKED) і доставити їх."""
-    delivered_ids: list[str] = []
-    failed_count = 0
-    last_error: str | None = None
+    """Доставити pending-події CRM у двох коротких TX (НУЛЬ HTTP під локом БД)."""
+    envelopes: list[dict] = []
+    claimed_ids: list[str] = []
 
+    # 1. Коротка TX #1: захоплюємо готові до відправки події, збагачуємо й ставимо lease
     with get_connection() as conn, conn.transaction(), conn.cursor() as cur:
-        # 1. Захоплюємо батч pending-подій строго за білим списком CRM_RELAY_EVENT_TYPES
         cur.execute(
             """
             SELECT id, aggregate_type, aggregate_id, event_type,
                    payload_json, created_at
             FROM outbox_events
             WHERE status = 'pending'
+              AND (next_retry_at IS NULL OR next_retry_at <= NOW())
               AND event_type = ANY(%s)
             ORDER BY created_at ASC, id ASC
             LIMIT %s
@@ -158,35 +160,82 @@ def relay_pending_crm_events(
                 "claimed": 0,
                 "published": 0,
                 "failed": 0,
+                "dead_lettered": 0,
                 "last_error": None,
             }
 
-        # 2. Пакетно збагачуємо конверти й відправляємо у CORPUS CRM
+        claimed_ids = [str(row["id"]) for row in rows]
         envelopes = _batch_enrich_outbox_events(cur, rows)
-        for envelope in envelopes:
-            try:
-                dispatch_fn(envelope)
-                delivered_ids.append(envelope["event_id"])
-            except Exception as exc:  # noqa: BLE001
-                failed_count += 1
-                last_error = str(exc)
-                break
+        cur.execute(
+            """
+            UPDATE outbox_events
+            SET next_retry_at = NOW() + make_interval(secs => %s)
+            WHERE id = ANY(%s::uuid[])
+            """,
+            (lease_seconds, claimed_ids),
+        )
 
-        # 3. Позначаємо успішно доставлені події як published в одній транзакції
+    # 2. Поза будь-якою транзакцією БД: доставляємо кожну подію незалежно (без break)
+    delivered_ids: list[str] = []
+    failed_items: list[tuple[str, str]] = []
+    last_error: str | None = None
+    for envelope in envelopes:
+        try:
+            dispatch_fn(envelope)
+            delivered_ids.append(envelope["event_id"])
+        except Exception as exc:  # noqa: BLE001
+            err_msg = (str(exc).strip() or type(exc).__name__)[:500]
+            failed_items.append((envelope["event_id"], err_msg))
+            last_error = err_msg
+
+    # 3. Коротка TX #2: фіксуємо published або інкрементуємо attempts + backoff / DLQ
+    dead_lettered = 0
+    safe_max_attempts = max(1, min(int(max_attempts), 20))
+    with get_connection() as conn, conn.transaction(), conn.cursor() as cur:
         if delivered_ids:
             cur.execute(
                 """
                 UPDATE outbox_events
-                SET status = 'published'
+                SET status = 'published',
+                    published_at = NOW(),
+                    last_error = NULL,
+                    next_retry_at = NULL
                 WHERE id = ANY(%s::uuid[])
                 """,
                 (delivered_ids,),
             )
 
+        for event_id, err_msg in failed_items:
+            cur.execute(
+                """
+                UPDATE outbox_events
+                SET attempts = LEAST(20, attempts + 1),
+                    last_error = %s,
+                    status = CASE
+                        WHEN attempts + 1 >= %s THEN 'failed'
+                        ELSE 'pending'
+                    END,
+                    next_retry_at = CASE
+                        WHEN attempts + 1 >= %s THEN NULL
+                        ELSE NOW() + make_interval(
+                            secs => LEAST(300, 5 * POWER(2, LEAST(attempts, 6))::int)
+                        )
+                    END
+                WHERE id = %s::uuid
+                  AND status = 'pending'
+                RETURNING status
+                """,
+                (err_msg, safe_max_attempts, safe_max_attempts, event_id),
+            )
+            updated = cur.fetchone()
+            if updated is not None and updated["status"] == "failed":
+                dead_lettered += 1
+
     return {
-        "claimed": len(rows),
+        "claimed": len(claimed_ids),
         "published": len(delivered_ids),
-        "failed": failed_count,
+        "failed": len(failed_items),
+        "dead_lettered": dead_lettered,
         "last_error": last_error,
     }
 
@@ -273,6 +322,7 @@ def get_published_variant_meta(variant_id: int) -> dict | None:
             LEFT JOIN inventory inv ON inv.variant_id = pv.id
             LEFT JOIN locations l ON l.id = inv.location_id AND l.is_active = TRUE
             WHERE pv.id = %s
+              AND pv.is_active = TRUE
               AND p.status = 'published'
               AND p.is_active = TRUE
             GROUP BY pv.id, p.id
