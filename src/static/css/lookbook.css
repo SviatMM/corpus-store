@@ -98,7 +98,7 @@
   position: relative;
   width: 100%;
   aspect-ratio: 4 / 5;
-  background-color: #161412;
+  background-color: var(--bg-media);
   overflow: hidden;
 }
 
@@ -164,7 +164,7 @@
       transparent 1px,
       transparent 12px
     ),
-    #181614;
+    var(--bg-subtle);
   color: var(--ink-muted);
 }
 

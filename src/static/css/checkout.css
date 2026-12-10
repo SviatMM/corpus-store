@@ -200,7 +200,7 @@
 
 .saved-addr-pill.is-selected {
   border-color: var(--hairline-strong);
-  background-color: #211e1a;
+  background-color: var(--bg-elevated);
   color: var(--ink-primary);
 }
 
@@ -248,7 +248,7 @@
 
 .carrier-tab:hover {
   color: var(--ink-primary);
-  background-color: #1f1c19;
+  background-color: var(--bg-elevated);
 }
 
 .carrier-tab.is-selected {
@@ -285,7 +285,7 @@
 
 .submode-pill.is-selected {
   border-color: var(--hairline-strong);
-  background-color: #211e1a;
+  background-color: var(--bg-elevated);
   color: var(--ink-primary);
 }
 
@@ -321,7 +321,7 @@
 
 .pickup-store-card.is-selected {
   border-color: var(--hairline-strong);
-  background-color: #211e1a;
+  background-color: var(--bg-elevated);
 }
 
 .pickup-store-card__top {
@@ -391,7 +391,7 @@
 
 .option-card.is-selected {
   border-color: var(--hairline-strong);
-  background-color: #1d1b18;
+  background-color: var(--bg-elevated);
 }
 
 .option-card__left {
@@ -452,15 +452,15 @@
   z-index: 35;
   max-height: 260px;
   overflow-y: auto;
-  background-color: #1c1916;
-  border: 1px solid #595045;
+  background-color: var(--bg-studio);
+  border: 1px solid var(--hairline-focus);
   box-shadow: 0 18px 42px rgba(0, 0, 0, 0.72);
 }
 
 .ac-count {
   padding: 7px 12px;
   border-bottom: 1px solid var(--hairline-mid);
-  background-color: #141210;
+  background-color: var(--bg-well);
   font-family: var(--font-mono);
   font-size: 10px;
   letter-spacing: 0.12em;
@@ -511,7 +511,7 @@
 
 .ac-item:hover,
 .ac-item:focus-visible {
-  background-color: #292520;
+  background-color: var(--bg-hover);
 }
 
 .ac-item__main {
@@ -532,7 +532,7 @@
   gap: 12px;
   padding: 10px 12px;
   border: 1px solid var(--hairline-mid);
-  background-color: #1c1a17;
+  background-color: var(--bg-studio);
   font-size: var(--text-sm);
 }
 
@@ -652,14 +652,14 @@
   max-width: 540px;
   margin: 12px auto 0;
   border: 1px solid var(--hairline-mid);
-  background-color: #161412;
+  background-color: var(--bg-media);
   display: flex;
   flex-direction: column;
 }
 
 .bank-banner {
   padding: 10px 20px;
-  background-color: #211d18;
+  background-color: var(--bg-elevated);
   border-bottom: 1px solid var(--hairline);
   font-family: var(--font-mono);
   font-size: 10px;
@@ -730,7 +730,7 @@
 .bank-chip.is-active {
   border-color: var(--ink-primary);
   color: var(--ink-primary);
-  background-color: #221f1b;
+  background-color: var(--bg-elevated);
 }
 
 .bank-error {
@@ -859,4 +859,10 @@
   .bank-scenarios {
     grid-template-columns: 1fr;
   }
+}
+
+/* --- Visibility Cascade Guard (Last Stylesheet, Zero !important) --- */
+html body [hidden],
+html body .is-hidden {
+  display: none;
 }

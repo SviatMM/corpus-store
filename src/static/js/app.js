@@ -7,6 +7,7 @@
 import { initAccount, renderAccountDrawer, stopReservationCountdown } from "./account.js";
 import { initAdmin, loadAdminTabData } from "./admin.js";
 import { api, setSessionExpiredHandler } from "./api.js";
+import { createIcon } from "./icons.js";
 import {
   getCartItemCount,
   initCart,
@@ -600,7 +601,7 @@ const actions = {
           window.clearTimeout(triggerBtn._addedTimer);
         }
         triggerBtn.classList.add("is-added");
-        triggerBtn.textContent = "✓";
+        triggerBtn.replaceChildren(createIcon("check", 14));
         triggerBtn._addedTimer = window.setTimeout(() => {
           triggerBtn.classList.remove("is-added");
           triggerBtn.textContent = origLabel;

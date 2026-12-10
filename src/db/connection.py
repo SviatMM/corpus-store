@@ -4,6 +4,7 @@ import atexit
 import json
 import logging
 import queue
+import re
 import threading
 import time
 import uuid
@@ -13,10 +14,13 @@ from decimal import Decimal
 from typing import Any
 
 import psycopg
+from psycopg import sql as psycopg_sql
 from psycopg.pq import TransactionStatus
 from psycopg.rows import dict_row
 
 from core import config as app_config
+from core.logging_setup import SLOW_SQL_THRESHOLD_MS
+from core.request_context import record_sql_metric
 
 try:
     from psycopg_pool import ConnectionPool as _PsycopgConnectionPool
@@ -34,22 +38,64 @@ _POOL_LOCK = threading.Lock()
 _POOL: Any = None
 _POOL_KEY: tuple[str, bool] | None = None
 
+_SQL_LITERAL_RE = re.compile(r"Literal\([^)]*\)")
+_SQL_PASSWORD_RE = re.compile(r"(?i)(\bPASSWORD\s+)'(?:''|[^'])*'")
+
+
+def _redact_composed(node: Any) -> Any:
+    """Замінити вузли psycopg.sql.Literal на безпечний маркер [REDACTED]."""
+    if isinstance(node, psycopg_sql.Literal):
+        return psycopg_sql.SQL("[REDACTED]")
+    if isinstance(node, psycopg_sql.Composed):
+        return psycopg_sql.Composed([_redact_composed(part) for part in node])
+    return node
+
+
+def _sanitize_sql_for_log(query: Any) -> str:
+    """Нормалізувати SQL і замаскувати Literal/PASSWORD перед записом у лог."""
+    if isinstance(query, bytes):
+        raw_str = query.decode("utf-8", errors="replace")
+    else:
+        raw_str = str(_redact_composed(query))
+    compact = " ".join(raw_str.split())
+    redacted = _SQL_LITERAL_RE.sub("Literal([REDACTED])", compact)
+    redacted = _SQL_PASSWORD_RE.sub(r"\1'[REDACTED]'", redacted)
+    if len(redacted) > 180:
+        return f"{redacted[:177]}..."
+    return redacted
+
 
 class TracingCursor(psycopg.Cursor[Any]):
-    """Курсор psycopg із безпечним логуванням SQL і тривалості (без PII-параметрів)."""
+    """Курсор psycopg із SQL-метриками запиту, slow-SQL алертами й безпечним логом."""
 
     def execute(self, query, params=None, *, prepare=None, binary=False):
-        """Виконати SQL-запит і записати в лог шаблон запиту та час у мс."""
-        # 1. Заміряємо час виконання запиту в PostgreSQL
+        """Виконати SQL-запит, оновити метрики й залогувати повільний або dev-запит."""
+        # 1. Заміряємо час виконання запиту в PostgreSQL і оновлюємо ContextVar
         started = time.perf_counter()
         result = super().execute(query, params, prepare=prepare, binary=binary)
         elapsed_ms = (time.perf_counter() - started) * 1000.0
+        req_id, _, _, is_health = record_sql_metric(elapsed_ms)
 
-        # 2. Стискаємо SQL в один рядок без переданих значень параметрів (безпечно)
-        sql_text = " ".join(str(query).split())
-        if len(sql_text) > 180:
-            sql_text = f"{sql_text[:177]}..."
-        sql_logger.info("[SQL] %.1fms | %s", elapsed_ms, sql_text)
+        # 2. Логуємо повільні запити (> 50ms) завжди, а звичайні — при LOG_SQL=1
+        is_slow = elapsed_ms >= SLOW_SQL_THRESHOLD_MS
+        if is_slow or (app_config.settings.log_sql and not is_health):
+            sql_text = _sanitize_sql_for_log(query)
+            if is_slow:
+                sql_logger.warning(
+                    "[SLOW SQL] [req=%s] %.1fms | %s",
+                    req_id,
+                    elapsed_ms,
+                    sql_text,
+                    extra={"request_id": req_id, "elapsed_ms": round(elapsed_ms, 2)},
+                )
+            else:
+                sql_logger.info(
+                    "[SQL] [req=%s] %.1fms | %s",
+                    req_id,
+                    elapsed_ms,
+                    sql_text,
+                    extra={"request_id": req_id, "elapsed_ms": round(elapsed_ms, 2)},
+                )
         return result
 
 
@@ -153,15 +199,13 @@ class _LifoConnectionPool:
 
 
 def _build_conn_kwargs() -> dict[str, Any]:
-    """Сформувати параметри з'єднання psycopg із lock_timeout і statement_timeout."""
-    # 1. Завжди задаємо dict_row та жорсткі таймаути проти завислих блокувань
-    kwargs: dict[str, Any] = {
+    """Сформувати параметри з'єднання psycopg із таймаутами та TracingCursor."""
+    # 1. Завжди задаємо dict_row, таймаути та TracingCursor для SQL-метрик і slow SQL
+    return {
         "row_factory": dict_row,
         "options": _DB_SESSION_OPTIONS,
+        "cursor_factory": TracingCursor,
     }
-    if app_config.settings.log_sql:
-        kwargs["cursor_factory"] = TracingCursor
-    return kwargs
 
 
 def _create_pool(conninfo: str, kwargs: dict[str, Any]) -> Any:

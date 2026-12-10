@@ -10,6 +10,7 @@ import urllib.request
 
 from core.config import settings
 from core.exceptions import StoreError
+from core.request_context import get_current_request_id
 
 logger = logging.getLogger("corpus.crm_client")
 _HMAC_MAX_SKEW_SECONDS = 300
@@ -64,11 +65,15 @@ def _call_crm_api(
     *,
     sign_hmac: bool = False,
     timeout: int = 5,
+    request_id: str | None = None,
 ) -> dict:
     """Виконати service-to-service запит до CORPUS CRM без системного проксі."""
-    # 1. Готуємо заголовки X-Corpus-Crm-Key і опційний Timestamp-HMAC підпис
+    # 1. Готуємо заголовки X-Corpus-Crm-Key, X-Request-ID і опційний HMAC-підпис
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     headers = {"X-Corpus-Crm-Key": settings.crm_service_key}
+    trace_id = request_id or get_current_request_id()
+    if trace_id:
+        headers["X-Request-ID"] = trace_id
     raw: bytes | None = None
     if payload is not None:
         raw = json.dumps(payload, ensure_ascii=False).encode("utf-8")
@@ -108,7 +113,11 @@ def _call_crm_api(
 
 def dispatch_outbox_event(envelope: dict) -> dict:
     """Доставити підписану подію Outbox Relay у CORPUS CRM."""
-    return _call_crm_api("POST", "/api/v1/events", envelope, sign_hmac=True)
+    raw_eid = str(envelope.get("event_id") or "").replace("-", "")[:12]
+    trace_id = f"outbox-{raw_eid}" if raw_eid else None
+    return _call_crm_api(
+        "POST", "/api/v1/events", envelope, sign_hmac=True, request_id=trace_id
+    )
 
 
 def sync_backfill_customers(customers: list[dict]) -> dict:
@@ -118,6 +127,16 @@ def sync_backfill_customers(customers: list[dict]) -> dict:
         "/api/v1/sync/backfill",
         {"customers": customers},
         timeout=10,
+    )
+
+
+def sync_orders_backfill(orders: list[dict]) -> dict:
+    """Передати пакетний знімок замовлень для RO-проєкції crm_orders у CORPUS CRM."""
+    return _call_crm_api(
+        "POST",
+        "/api/v1/sync/orders",
+        {"orders": orders},
+        timeout=15,
     )
 
 

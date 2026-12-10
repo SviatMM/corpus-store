@@ -6,6 +6,7 @@ import signal
 import time
 from pathlib import Path
 
+from core.logging_setup import configure_store_logging
 from repositories import crm_outbox_repo, refund_outbox_repo
 from services import bank_client, crm_client
 
@@ -63,11 +64,7 @@ def process_pending_refund_retries(
 
 def main() -> None:
     """Запустити безперервний цикл Outbox Relay (CRM + ретраї рефандів банку)."""
-    logging.basicConfig(
-        level=logging.INFO,
-        format="%(asctime)s %(message)s",
-        datefmt="%H:%M:%S",
-    )
+    configure_store_logging()
     signal.signal(signal.SIGTERM, _handle_stop_signal)
     signal.signal(signal.SIGINT, _handle_stop_signal)
 

@@ -4,6 +4,7 @@
  */
 
 import { api } from "./api.js";
+import { createIcon } from "./icons.js";
 import {
   el,
   findProductById,
@@ -87,23 +88,26 @@ function buildWishlistHeartButton(product, { variant = "card" } = {}) {
       ? "wishlist-btn wishlist-btn--pdp"
       : "wishlist-btn wishlist-btn--card";
 
-  const btn = el("button", {
-    className: isSaved ? `${baseClass} is-saved` : baseClass,
-    text: isSaved ? "♥" : "♡",
-    dataset: { wishlistProductId: String(productId) },
-    attrs: {
-      type: "button",
-      "aria-pressed": String(isSaved),
-      "aria-label": isSaved ? "Видалити з Вибраного" : "Додати у Вибране",
-      title: isSaved ? "У Вибраному" : "Додати у Вибране",
-    },
-    on: {
-      click: (evt) => {
-        evt.stopPropagation();
-        actions.toggleWishlist(product, btn);
+  const btn = el(
+    "button",
+    {
+      className: isSaved ? `${baseClass} is-saved` : baseClass,
+      dataset: { wishlistProductId: String(productId) },
+      attrs: {
+        type: "button",
+        "aria-pressed": String(isSaved),
+        "aria-label": isSaved ? "Видалити з Вибраного" : "Додати у Вибране",
+        title: isSaved ? "У Вибраному" : "Додати у Вибране",
+      },
+      on: {
+        click: (evt) => {
+          evt.stopPropagation();
+          actions.toggleWishlist(product, btn);
+        },
       },
     },
-  });
+    [createIcon(isSaved ? "heart-filled" : "heart", 15)],
+  );
   return btn;
 }
 
@@ -112,7 +116,7 @@ export function syncWishlistHearts() {
     const pid = Number(btn.dataset.wishlistProductId);
     const isSaved = state.wishlistIds.has(pid);
     btn.classList.toggle("is-saved", isSaved);
-    btn.textContent = isSaved ? "♥" : "♡";
+    btn.replaceChildren(createIcon(isSaved ? "heart-filled" : "heart", 15));
     btn.setAttribute("aria-pressed", String(isSaved));
     btn.setAttribute(
       "aria-label",
@@ -816,18 +820,24 @@ export function renderProductModal(productId, preferredVariantId = null, { fresh
           click: () => actions.quickAddVariant(activeVariant, addBtn),
         },
       })
-    : el("button", {
-        className: isBisSubscribed
-          ? "btn btn--subtle btn--full"
-          : "btn btn--outline btn--full",
-        text: isBisSubscribed
-          ? "Сповіщення активне ✓ (скасувати)"
-          : "Повідомити, коли з'явиться",
-        attrs: { type: "button" },
-        on: {
-          click: () => actions.toggleBackInStock(activeVariant, addBtn),
+    : el(
+        "button",
+        {
+          className: isBisSubscribed
+            ? "btn btn--subtle btn--full"
+            : "btn btn--outline btn--full",
+          attrs: { type: "button" },
+          on: {
+            click: () => actions.toggleBackInStock(activeVariant, addBtn),
+          },
         },
-      });
+        isBisSubscribed
+          ? [
+              createIcon("check", 14),
+              document.createTextNode(" Сповіщення активне (скасувати)"),
+            ]
+          : [document.createTextNode("Повідомити, коли з'явиться")],
+      );
 
   const pdpHeartBtn = buildWishlistHeartButton(product, { variant: "pdp" });
   const ctaRow = el("div", { className: "pdp-cta-row" }, [addBtn, pdpHeartBtn]);

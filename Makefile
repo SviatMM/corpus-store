@@ -32,9 +32,10 @@ alembic-current: ## Показати поточну ревізію Alembic у st
 alembic-stamp: ## Позначити існуючу БД store_db на baseline-ревізії 0001_baseline
 	uv run alembic stamp 0001_baseline
 
-lint: ## Перевірити стиль і форматування коду через ruff
+lint: ## Перевірити стиль і форматування коду через ruff і node --check
 	uv run ruff check
 	uv run ruff format --check
+	for f in src/static/js/*.js; do node --check "$$f"; done
 
 format: ## Автоматично виправити імпорти та відформатувати код через ruff
 	uv run ruff check --fix

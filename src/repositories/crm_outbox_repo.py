@@ -53,12 +53,23 @@ def _batch_enrich_outbox_events(cur, rows: list[dict]) -> list[dict]:
                 skus.add(str(raw_sku).strip().upper())
 
     orders_map: dict[int, dict] = {}
+    items_by_order: dict[int, list[dict]] = {}
     if order_ids:
         cur.execute(
             """
-            SELECT o.id AS order_id, o.status, o.total, o.channel,
+            SELECT o.id AS order_id, o.status, o.total, o.channel, o.created_at,
                    s.tracking_number,
-                   u.id AS user_id, u.email, u.full_name, u.phone, u.customer_tier
+                   u.id AS user_id, u.email, u.full_name, u.phone, u.customer_tier,
+                   COALESCE(
+                       (
+                           SELECT p.status
+                           FROM payments p
+                           WHERE p.order_id = o.id
+                           ORDER BY p.id DESC
+                           LIMIT 1
+                       ),
+                       'pending'
+                   ) AS payment_status
             FROM orders o
             JOIN users u ON u.id = o.user_id
             LEFT JOIN shipments s ON s.order_id = o.id
@@ -68,6 +79,35 @@ def _batch_enrich_outbox_events(cur, rows: list[dict]) -> list[dict]:
         )
         for r in cur.fetchall():
             orders_map[int(r["order_id"])] = r
+
+        cur.execute(
+            """
+            SELECT oi.order_id, pv.sku, p.name AS product_name,
+                   pv.size, pv.color, oi.quantity, oi.unit_price
+            FROM order_items oi
+            JOIN product_variants pv ON pv.id = oi.variant_id
+            JOIN products p ON p.id = pv.product_id
+            WHERE oi.order_id = ANY(%s)
+            ORDER BY oi.order_id ASC, oi.id ASC
+            """,
+            (list(order_ids),),
+        )
+        for item_row in cur.fetchall():
+            oid_key = int(item_row["order_id"])
+            items_by_order.setdefault(oid_key, []).append(
+                {
+                    "sku": item_row["sku"],
+                    "product_name": item_row["product_name"],
+                    "size": item_row["size"],
+                    "color": item_row["color"],
+                    "quantity": int(item_row["quantity"]),
+                    "unit_price": str(
+                        Decimal(str(item_row["unit_price"])).quantize(
+                            _TWO_DP, rounding=ROUND_HALF_UP
+                        )
+                    ),
+                }
+            )
 
     skus_map: dict[str, dict] = {}
     if skus:
@@ -114,6 +154,7 @@ def _batch_enrich_outbox_events(cur, rows: list[dict]) -> list[dict]:
             envelope["order"] = {
                 "order_id": int(order_info["order_id"]),
                 "status": order_info["status"],
+                "payment_status": order_info["payment_status"],
                 "total": str(
                     Decimal(str(order_info["total"])).quantize(
                         _TWO_DP, rounding=ROUND_HALF_UP
@@ -121,6 +162,12 @@ def _batch_enrich_outbox_events(cur, rows: list[dict]) -> list[dict]:
                 ),
                 "channel": order_info["channel"],
                 "tracking_number": order_info["tracking_number"],
+                "items_summary": items_by_order.get(int(order_info["order_id"]), []),
+                "ordered_at": (
+                    order_info["created_at"].isoformat()
+                    if order_info.get("created_at") is not None
+                    else None
+                ),
             }
         if variant_info is not None:
             envelope["variant"] = {
@@ -310,6 +357,102 @@ def load_backfill_customers_snapshot() -> list[dict]:
                 ),
             }
             for r in cur.fetchall()
+        ]
+
+
+def load_backfill_orders_snapshot(limit: int = 500) -> list[dict]:
+    """Завантажити знімок історичних замовлень для RO-проєкції crm_orders у CRM."""
+    with get_connection() as conn, conn.cursor() as cur:
+        # 1. Вибираємо замовлення з даними клієнта, останнього платежу та доставки
+        cur.execute(
+            """
+            SELECT o.id AS external_order_id,
+                   o.user_id AS external_user_id,
+                   u.email AS customer_email,
+                   u.full_name AS customer_name,
+                   o.status,
+                   o.channel,
+                   o.total,
+                   o.created_at AS ordered_at,
+                   s.tracking_number,
+                   COALESCE(
+                       (
+                           SELECT p.status
+                           FROM payments p
+                           WHERE p.order_id = o.id
+                           ORDER BY p.id DESC
+                           LIMIT 1
+                       ),
+                       'pending'
+                   ) AS payment_status
+            FROM orders o
+            JOIN users u ON u.id = o.user_id
+            LEFT JOIN shipments s ON s.order_id = o.id
+            ORDER BY o.id DESC
+            LIMIT %s
+            """,
+            (limit,),
+        )
+        orders_rows = cur.fetchall()
+        if not orders_rows:
+            return []
+
+        # 2. Пакетно підвантажуємо позиції order_items без N+1 запитів
+        order_ids = [int(r["external_order_id"]) for r in orders_rows]
+        cur.execute(
+            """
+            SELECT oi.order_id, pv.sku, p.name AS product_name,
+                   pv.size, pv.color, oi.quantity, oi.unit_price
+            FROM order_items oi
+            JOIN product_variants pv ON pv.id = oi.variant_id
+            JOIN products p ON p.id = pv.product_id
+            WHERE oi.order_id = ANY(%s)
+            ORDER BY oi.order_id ASC, oi.id ASC
+            """,
+            (order_ids,),
+        )
+        items_by_order: dict[int, list[dict]] = {}
+        for item_row in cur.fetchall():
+            oid = int(item_row["order_id"])
+            items_by_order.setdefault(oid, []).append(
+                {
+                    "sku": item_row["sku"],
+                    "product_name": item_row["product_name"],
+                    "size": item_row["size"],
+                    "color": item_row["color"],
+                    "quantity": int(item_row["quantity"]),
+                    "unit_price": str(
+                        Decimal(str(item_row["unit_price"])).quantize(
+                            _TWO_DP, rounding=ROUND_HALF_UP
+                        )
+                    ),
+                }
+            )
+
+        # 3. Формуємо точний контракт BackfillOrderItem для POST /api/v1/sync/orders
+        return [
+            {
+                "external_order_id": int(r["external_order_id"]),
+                "external_user_id": (
+                    int(r["external_user_id"])
+                    if r["external_user_id"] is not None
+                    else None
+                ),
+                "customer_email": str(r["customer_email"] or ""),
+                "customer_name": r["customer_name"],
+                "status": str(r["status"]),
+                "payment_status": str(r["payment_status"] or "pending"),
+                "channel": str(r["channel"] or "web"),
+                "total": str(
+                    Decimal(str(r["total"])).quantize(_TWO_DP, rounding=ROUND_HALF_UP)
+                ),
+                "tracking_number": r["tracking_number"],
+                "items_summary": items_by_order.get(int(r["external_order_id"]), []),
+                "ordered_at": (
+                    r["ordered_at"].isoformat() if r["ordered_at"] is not None else None
+                ),
+            }
+            for r in orders_rows
         ]
 
 

@@ -6,8 +6,13 @@
 :root {
   /* Surfaces (CENERE: Volcanic Ash & Charcoal Canvas) */
   --bg-canvas: #121110;
+  --bg-deep: #0d0c0b;
+  --bg-well: #141210;
+  --bg-media: #161412;
   --bg-studio: #1c1917;
   --bg-subtle: #181614;
+  --bg-elevated: #211e1a;
+  --bg-hover: #292520;
   --bg-obsidian: #e6ddd0;
   --bg-obsidian-hover: #cfc3b2;
   --bg-scrim: rgba(8, 7, 6, 0.72);
@@ -19,12 +24,14 @@
   --ink-inverse: #121110;
   --ink-inverse-muted: rgba(18, 17, 16, 0.72);
   --ink-on-media: #f0e8da;
+  --ink-on-media-bright: #ffffff;
   --ink-on-media-muted: rgba(240, 232, 218, 0.78);
   --accent-rust: #9a5236;
 
   /* Hairlines */
   --hairline: #2c2824;
   --hairline-mid: #474038;
+  --hairline-focus: #595045;
   --hairline-strong: #e6ddd0;
 
   /* Semantic Status (subtle archival earth tones) */
@@ -33,6 +40,8 @@
   --status-stock: #7c9a6d;
   --status-stock-bg: #171f14;
   --status-warn: #c78b4b;
+  --status-info: #c7d1de;
+  --status-info-border: #9ba8b8;
 
   /* Typography */
   --font-serif: "Cormorant Garamond", Georgia, "Times New Roman", serif;
@@ -403,6 +412,17 @@ p {
   border: 0;
 }
 
-[hidden] {
-  display: none !important;
+.ct-icon {
+  display: inline-block;
+  flex-shrink: 0;
+  vertical-align: middle;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+[hidden],
+.is-hidden {
+  display: none;
 }

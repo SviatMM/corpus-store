@@ -251,7 +251,7 @@
     ellipse at 50% 50%,
     rgba(235, 226, 212, 0.09) 0%,
     rgba(235, 226, 212, 0.02) 55%,
-    #141311 82%
+    var(--bg-well) 82%
   );
   height: 100%;
   min-height: 0;
@@ -1465,8 +1465,8 @@
 }
 
 .role-badge--merchandiser {
-  border-color: #9ba8b8;
-  color: #c7d1de;
+  border-color: var(--status-info-border);
+  color: var(--status-info);
   background-color: rgba(155, 168, 184, 0.08);
 }
 

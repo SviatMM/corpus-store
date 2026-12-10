@@ -76,6 +76,15 @@ def crm_backfill_route(_user: AdminUser) -> dict:
     return crm_bridge_service.run_crm_backfill()
 
 
+@router.post("/admin/crm/sync-orders")
+def crm_sync_orders_route(
+    _user: AdminUser,
+    limit: Annotated[int, Query(ge=1, le=1000)] = 500,
+) -> dict:
+    """Синхронізувати історичні замовлення у Read-Only crm_orders CORPUS CRM."""
+    return crm_bridge_service.run_crm_orders_sync(limit=limit)
+
+
 @router.post("/admin/crm/sync-outbox")
 def crm_sync_outbox_route(
     _user: AdminUser,

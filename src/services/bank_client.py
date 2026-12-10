@@ -11,6 +11,7 @@ from decimal import Decimal
 
 from core import config as app_config
 from core.exceptions import StoreError
+from core.request_context import get_current_request_id
 
 logger = logging.getLogger("corpus.bank_client")
 _BANK_WEBHOOK_MAX_AGE_SECONDS = 300
@@ -71,9 +72,12 @@ def _call_bank_api(
     timeout: int = 8,
 ) -> dict:
     """Виконати HTTP-запит до незалежного сервісу CORPUS BANK без системного проксі."""
-    # 1. Будуємо запит без системного проксі з X-Merchant-Key і опційним JSON-тілом
+    # 1. Будуємо запит без системного проксі з X-Merchant-Key і X-Request-ID
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     headers = {"X-Merchant-Key": app_config.settings.bank_merchant_key}
+    req_id = get_current_request_id()
+    if req_id:
+        headers["X-Request-ID"] = req_id
     raw: bytes | None = None
     if payload is not None:
         raw = json.dumps(payload, ensure_ascii=False).encode("utf-8")

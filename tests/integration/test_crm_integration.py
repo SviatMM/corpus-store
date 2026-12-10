@@ -533,6 +533,14 @@ def test_live_corpus_crm_auth_events_back_in_stock_and_tickets() -> None:
         )
         with psycopg.connect(crm_dsn) as conn, conn.cursor() as cur:
             cur.execute(
+                "DELETE FROM crm_deals WHERE external_order_id = %s",
+                (synth_order_id,),
+            )
+            cur.execute(
+                "DELETE FROM crm_orders WHERE external_order_id = %s",
+                (synth_order_id,),
+            )
+            cur.execute(
                 "DELETE FROM crm_customers WHERE external_user_id = %s",
                 (synth_uid,),
             )

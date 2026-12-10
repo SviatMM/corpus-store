@@ -14,7 +14,9 @@ from starlette.concurrency import run_in_threadpool
 
 from core import config as app_config
 from core.exceptions import StoreError
+from core.logging_setup import configure_store_logging, install_health_check_filter
 from core.request_context import (
+    get_sql_metrics,
     reset_request_context,
     sanitize_request_id,
     set_request_context,
@@ -55,18 +57,14 @@ _DOCS_CSP = (
 _DOCS_PATHS = frozenset({"/docs", "/redoc", "/docs/oauth2-redirect"})
 _HSTS_VALUE = "max-age=31536000; includeSubDomains"
 
-if app_config.settings.log_sql:
-    logging.basicConfig(
-        level=logging.INFO,
-        format="%(asctime)s %(message)s",
-        datefmt="%H:%M:%S",
-    )
+configure_store_logging(log_format=app_config.settings.log_format)
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     """Підготувати PostgreSQL у threadpool при старті й закрити пул при зупинці."""
-    # 1. Виносимо синхронний DDL/сідінг у threadpool, щоб не блокувати Event Loop
+    # 1. Підключаємо фільтр /api/v1/health до uvicorn.access і запускаємо init_db
+    install_health_check_filter()
     if not app_config.settings.skip_startup_ddl:
         await run_in_threadpool(init_db)
     try:
@@ -95,28 +93,45 @@ def create_app() -> FastAPI:
         # 1. Валідуємо або генеруємо X-Request-ID і фіксуємо ContextVar запиту
         req_id = sanitize_request_id(request.headers.get("X-Request-ID"))
         client_ip = request.client.host if request.client else None
-        ctx_tokens = set_request_context(req_id, client_ip)
+        path = request.url.path
+        ctx_tokens = set_request_context(
+            req_id,
+            client_ip,
+            is_health=(path == "/api/v1/health"),
+        )
         started = time.perf_counter()
         try:
             response = await call_next(request)
+            sql_count, sql_total_ms = get_sql_metrics()
         finally:
             reset_request_context(ctx_tokens)
         elapsed_ms = (time.perf_counter() - started) * 1000.0
 
-        # 2. Якщо увімкнено LOG_SQL=1 — друкуємо структурований HTTP-лог із req_id
-        path = request.url.path
+        # 2. Логуємо структурований HTTP-запит із SQL-метриками (без /health 200)
+        is_ok_health = path == "/api/v1/health" and response.status_code == 200
         if (
-            app_config.settings.log_sql
+            app_config.settings.log_http
             and path.startswith("/api/")
-            and path != "/api/v1/health"
+            and not is_ok_health
         ):
             http_logger.info(
-                "[HTTP] [req=%s] %s %s -> %s (%.1fms)",
+                "[HTTP] [req=%s] %s %s -> %s (%.1fms | sql=%d | %.1fms)",
                 req_id,
                 request.method,
                 path,
                 response.status_code,
                 elapsed_ms,
+                sql_count,
+                sql_total_ms,
+                extra={
+                    "request_id": req_id,
+                    "method": request.method,
+                    "path": path,
+                    "status_code": response.status_code,
+                    "elapsed_ms": round(elapsed_ms, 2),
+                    "sql_count": sql_count,
+                    "sql_total_ms": round(sql_total_ms, 2),
+                },
             )
 
         # 3. Встановлюємо X-Request-ID та захисні заголовки проти XSS/clickjacking/MITM

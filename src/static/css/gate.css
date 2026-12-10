@@ -11,8 +11,8 @@ body.gate-locked {
   position: fixed;
   inset: 0;
   z-index: var(--z-gate);
-  background-color: #0d0c0b;
-  color: #ebe2d4;
+  background-color: var(--bg-deep);
+  color: var(--ink-primary);
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -100,7 +100,7 @@ body.gate-locked {
 }
 
 .entry-gate__play:hover {
-  color: #ffffff;
+  color: var(--ink-on-media-bright);
   border-color: rgba(235, 226, 212, 0.35);
 }
 
@@ -120,7 +120,7 @@ body.gate-locked {
   width: 34px;
   height: 26px;
   margin-bottom: 14px;
-  color: #ebe2d4;
+  color: var(--ink-primary);
   opacity: 0.92;
 }
 
@@ -131,7 +131,7 @@ body.gate-locked {
   letter-spacing: 0.28em;
   line-height: 1.05;
   text-transform: uppercase;
-  color: #f0e8da;
+  color: var(--ink-on-media);
   text-shadow: 0 2px 24px rgba(0, 0, 0, 0.82);
   padding-left: 0.28em;
 }
@@ -150,7 +150,7 @@ body.gate-locked {
   font-weight: 300;
   letter-spacing: 0.26em;
   text-transform: lowercase;
-  color: #f0e8da;
+  color: var(--ink-on-media);
   padding: 8px 28px 10px calc(28px + 0.26em);
   border: 1px solid rgba(235, 226, 212, 0.32);
   background-color: rgba(13, 12, 11, 0.42);
@@ -164,9 +164,9 @@ body.gate-locked {
 
 .entry-gate__enter:hover,
 .entry-gate__enter:focus-visible {
-  background-color: #eae1d3;
-  color: #121110;
-  border-color: #eae1d3;
+  background-color: var(--ink-primary);
+  color: var(--ink-inverse);
+  border-color: var(--ink-primary);
 }
 
 .entry-gate__enter:active {
@@ -202,12 +202,12 @@ body.gate-locked {
 }
 
 .gate-profile:hover {
-  color: #f0e8da;
+  color: var(--ink-on-media);
   border-color: rgba(235, 226, 212, 0.48);
 }
 
 .gate-profile.is-selected {
-  color: #f0e8da;
+  color: var(--ink-on-media);
   border-color: rgba(235, 226, 212, 0.72);
   background-color: rgba(235, 226, 212, 0.12);
 }

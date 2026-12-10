@@ -10,6 +10,7 @@
 
 import { loadAdminTabData, renderStaffPanel } from "./admin.js";
 import { api } from "./api.js";
+import { createIcon } from "./icons.js";
 import { syncGuestCartToServer } from "./cart.js";
 import {
   clearAuthSession,
@@ -697,14 +698,17 @@ function renderWishlistTab(container) {
       0,
     );
 
-    const removeBtn = el("button", {
-      className: "btn btn--subtle btn--sm wishlist-remove-btn",
-      text: "♥ Прибрати",
-      attrs: { type: "button", "aria-label": `Прибрати ${product.name} з Вибраного` },
-      on: {
-        click: () => actions.toggleWishlist(product, removeBtn),
+    const removeBtn = el(
+      "button",
+      {
+        className: "btn btn--subtle btn--sm wishlist-remove-btn",
+        attrs: { type: "button", "aria-label": `Прибрати ${product.name} з Вибраного` },
+        on: {
+          click: () => actions.toggleWishlist(product, removeBtn),
+        },
       },
-    });
+      [createIcon("heart-filled", 13), document.createTextNode(" Прибрати")],
+    );
 
     return el("article", { className: "wishlist-card" }, [
       el(

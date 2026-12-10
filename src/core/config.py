@@ -38,6 +38,8 @@ class Settings:
     crm_service_key: str
     crm_webhook_secret: str
     store_public_url: str
+    log_http: bool = True
+    log_format: str = "pretty"
 
 
 def load_settings() -> Settings:
@@ -47,6 +49,8 @@ def load_settings() -> Settings:
     app_env = os.getenv("APP_ENV", "development").strip().lower() or "development"
     skip_startup_ddl = _parse_bool(os.getenv("SKIP_STARTUP_DDL", "0"))
     log_sql = _parse_bool(os.getenv("LOG_SQL", "0"))
+    log_http = _parse_bool(os.getenv("LOG_HTTP", "1"), default=True)
+    log_format = os.getenv("LOG_FORMAT", "pretty").strip().lower() or "pretty"
     novaposhta_api_key = os.getenv("NOVAPOSHTA_API_KEY", "").strip()
     jwt_secret = os.getenv("JWT_SECRET", DEV_DEFAULT_JWT_SECRET)
     jwt_ttl_seconds = int(os.getenv("JWT_TTL_SECONDS", "1800"))
@@ -124,6 +128,8 @@ def load_settings() -> Settings:
         crm_service_key=crm_service_key,
         crm_webhook_secret=crm_webhook_secret,
         store_public_url=store_public_url,
+        log_http=log_http,
+        log_format=log_format,
     )
 
 

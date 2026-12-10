@@ -156,7 +156,7 @@
   min-height: 620px;
   max-height: 1080px;
   overflow: hidden;
-  background-color: #16181a;
+  background-color: var(--bg-media);
 }
 
 .hero__media {
@@ -820,7 +820,7 @@
   min-height: 480px;
   max-height: 820px;
   overflow: hidden;
-  background-color: #16181a;
+  background-color: var(--bg-media);
 }
 
 .campaign-interlude__media {
