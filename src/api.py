@@ -2,6 +2,7 @@
 
 import logging
 import mimetypes
+import os
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -58,6 +59,22 @@ _DOCS_PATHS = frozenset({"/docs", "/redoc", "/docs/oauth2-redirect"})
 _HSTS_VALUE = "max-age=31536000; includeSubDomains"
 
 configure_store_logging(log_format=app_config.settings.log_format)
+
+
+def _compute_static_asset_version() -> str:
+    """Обчислити мітку версії зображень за останнім mtime на диску (cache-busting)."""
+    images_dir = STATIC_DIR / "assets" / "images"
+    latest_sec = 0
+    try:
+        with os.scandir(images_dir) as entries:
+            for entry in entries:
+                if entry.is_file() and entry.name.endswith(".webp"):
+                    mtime_sec = int(entry.stat().st_mtime)
+                    if mtime_sec > latest_sec:
+                        latest_sec = mtime_sec
+    except OSError:
+        return "0"
+    return str(latest_sec)
 
 
 @asynccontextmanager
@@ -145,6 +162,8 @@ def create_app() -> FastAPI:
         response.headers.setdefault("Content-Security-Policy", csp_policy)
         if app_config.settings.app_env == "production":
             response.headers.setdefault("Strict-Transport-Security", _HSTS_VALUE)
+        elif path == "/" or path.startswith("/static/"):
+            response.headers.setdefault("Cache-Control", "no-cache")
         return response
 
     @application.exception_handler(StoreError)
@@ -188,11 +207,12 @@ def create_app() -> FastAPI:
         response_model=PublicConfigResponse,
     )
     def public_config_route() -> dict[str, str]:
-        """Повернути публічні URL-адреси суміжних сервісів (BANK/CRM/STORE)."""
+        """Повернути публічні URL-адреси сервісів та версію статичних медіа."""
         return {
             "bank_public_url": app_config.settings.bank_public_url,
             "crm_public_url": app_config.settings.crm_public_url,
             "store_public_url": app_config.settings.store_public_url,
+            "asset_version": _compute_static_asset_version(),
         }
 
     @application.get("/")

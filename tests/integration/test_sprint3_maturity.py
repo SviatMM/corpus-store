@@ -143,6 +143,24 @@ def test_webp_assets_zero_png_in_db_and_frontend_hardening() -> None:
     assert 'loading: "lazy"' in lookbook_js
     assert 'decoding: "async"' in lookbook_js
 
+    # 3b. Усі відносні ES-імпорти у JS мають той самий ?v=-токен, що й index.html
+    index_html = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
+    app_tag_match = re.search(
+        r'src="/static/js/app\.js(\?v=[A-Za-z0-9_-]+)?"', index_html
+    )
+    assert app_tag_match is not None, "У index.html не знайдено app.js"
+    expected_suffix = app_tag_match.group(1) or ""
+    for js_file in JS_DIR.glob("*.js"):
+        content = js_file.read_text(encoding="utf-8")
+        for imp_match in re.finditer(
+            r'from\s+"(\./[a-z0-9_-]+\.js(?:\?v=[A-Za-z0-9_-]+)?)"', content
+        ):
+            spec = imp_match.group(1)
+            assert spec.endswith(f".js{expected_suffix}"), (
+                f"Розсинхрон кеш-версії ES-модуля у {js_file.name}: "
+                f"{spec} (очікувався суфікс {expected_suffix!r})"
+            )
+
     # 4. Публічний конфіг /api/v1/config повертає URL-адреси BANK/CRM/STORE
     cfg_status, _, cfg_data = asgi_request("GET", "/api/v1/config")
     assert cfg_status == 200
@@ -611,7 +629,7 @@ def test_order_repo_facade_parity_and_size() -> None:
         order_payment_repo,
         order_queries_repo,
     )
-    assert len(order_repo.__all__) == 19
+    assert len(order_repo.__all__) == 20
     for symbol in order_repo.__all__:
         facade_attr = getattr(order_repo, symbol)
         assert callable(facade_attr)
@@ -622,17 +640,25 @@ def test_order_repo_facade_parity_and_size() -> None:
 
 
 def test_alembic_baseline_config_and_db_stamp() -> None:
-    """Перевірити конфігурацію Alembic, 0001_baseline -> 0002_lookbook_subjects."""
-    # 1. Перевіряємо наявність alembic.ini, alembic/env.py та ревізій 0001..0002
+    """Перевірити Alembic-ланцюжок 0001 -> 0006_lookbook_visual_parity."""
+    # 1. Перевіряємо наявність alembic.ini, alembic/env.py та ревізій 0001..0006
     assert (REPO_ROOT / "alembic.ini").is_file()
     env_path = REPO_ROOT / "alembic" / "env.py"
     rev_path = REPO_ROOT / "alembic" / "versions" / "0001_baseline_schema.py"
     rev2_path = REPO_ROOT / "alembic" / "versions" / "0002_lookbook_subjects.py"
+    rev3_path = REPO_ROOT / "alembic" / "versions" / "0003_creative_dam_models.py"
+    rev4_path = REPO_ROOT / "alembic" / "versions" / "0004_consolidate_lot001_sutura.py"
+    rev5_path = REPO_ROOT / "alembic" / "versions" / "0005_product_media_integrity.py"
+    rev6_path = REPO_ROOT / "alembic" / "versions" / "0006_lookbook_visual_parity.py"
     assert env_path.is_file()
     assert rev_path.is_file()
     assert rev2_path.is_file()
+    assert rev3_path.is_file()
+    assert rev4_path.is_file()
+    assert rev5_path.is_file()
+    assert rev6_path.is_file()
 
-    # 2. Перевіряємо ревізії й захист від руйнівного downgrade() у baseline-міграції
+    # 2. Перевіряємо ревізії й захист від руйнівного downgrade() у міграціях
     rev_spec = importlib.util.spec_from_file_location("baseline_rev", rev_path)
     assert rev_spec is not None
     assert rev_spec.loader is not None
@@ -651,11 +677,47 @@ def test_alembic_baseline_config_and_db_stamp() -> None:
     assert rev2_mod.revision == "0002_lookbook_subjects"
     assert rev2_mod.down_revision == "0001_baseline"
 
-    # 3. Перевіряємо, що поточна store_db оновлена до 0002_lookbook_subjects
+    rev3_spec = importlib.util.spec_from_file_location("creative_dam_rev", rev3_path)
+    assert rev3_spec is not None
+    assert rev3_spec.loader is not None
+    rev3_mod = importlib.util.module_from_spec(rev3_spec)
+    rev3_spec.loader.exec_module(rev3_mod)
+    assert rev3_mod.revision == "0003_creative_dam_models"
+    assert rev3_mod.down_revision == "0002_lookbook_subjects"
+
+    rev4_spec = importlib.util.spec_from_file_location("lot001_rev", rev4_path)
+    assert rev4_spec is not None
+    assert rev4_spec.loader is not None
+    rev4_mod = importlib.util.module_from_spec(rev4_spec)
+    rev4_spec.loader.exec_module(rev4_mod)
+    assert rev4_mod.revision == "0004_consolidate_lot001_sutura"
+    assert rev4_mod.down_revision == "0003_creative_dam_models"
+
+    rev5_spec = importlib.util.spec_from_file_location("media_integrity_rev", rev5_path)
+    assert rev5_spec is not None
+    assert rev5_spec.loader is not None
+    rev5_mod = importlib.util.module_from_spec(rev5_spec)
+    rev5_spec.loader.exec_module(rev5_mod)
+    assert rev5_mod.revision == "0005_product_media_integrity"
+    assert rev5_mod.down_revision == "0004_consolidate_lot001_sutura"
+    with pytest.raises(NotImplementedError):
+        rev5_mod.downgrade()
+
+    rev6_spec = importlib.util.spec_from_file_location("lookbook_parity_rev", rev6_path)
+    assert rev6_spec is not None
+    assert rev6_spec.loader is not None
+    rev6_mod = importlib.util.module_from_spec(rev6_spec)
+    rev6_spec.loader.exec_module(rev6_mod)
+    assert rev6_mod.revision == "0006_lookbook_visual_parity"
+    assert rev6_mod.down_revision == "0005_product_media_integrity"
+    with pytest.raises(NotImplementedError):
+        rev6_mod.downgrade()
+
+    # 3. Перевіряємо, що поточна store_db оновлена до 0006_lookbook_visual_parity
     with get_connection() as conn, conn.cursor() as cur:
         cur.execute("SELECT version_num FROM alembic_version")
         versions = [row["version_num"] for row in cur.fetchall()]
-    assert versions == ["0002_lookbook_subjects"]
+    assert versions == ["0006_lookbook_visual_parity"]
 
     # 4. Перевіряємо CLI `python -m alembic current` без shell=True
     proc = subprocess.run(
@@ -667,4 +729,4 @@ def test_alembic_baseline_config_and_db_stamp() -> None:
         timeout=15,
     )
     assert proc.returncode == 0, f"alembic current failed: {proc.stderr}"
-    assert "0002_lookbook_subjects (head)" in proc.stdout
+    assert "0006_lookbook_visual_parity (head)" in proc.stdout

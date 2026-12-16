@@ -1,4 +1,4 @@
-"""Репозиторій живого моніторингу всіх 32 таблиць PostgreSQL і Outbox."""
+"""Репозиторій живого моніторингу всіх 41 таблиці PostgreSQL і Outbox."""
 
 from psycopg import sql
 
@@ -21,8 +21,17 @@ ALL_TABLES = [
     "lookbook_products",
     "lookbook_subjects",
     "lookbook_subject_items",
+    "media_templates",
+    "media_assets",
+    "media_asset_sources",
+    "brand_models",
+    "model_reference_assets",
+    "model_looks",
+    "model_look_items",
+    "media_production_briefs",
     "inventory",
     "stock_transfers",
+    "stock_transfer_items",
     "suppliers",
     "purchase_orders",
     "purchase_order_items",
@@ -38,6 +47,7 @@ ALL_TABLES = [
     "outbox_events",
     "webhook_processed_events",
 ]
+ALL_41_TABLES = ALL_TABLES
 ALL_32_TABLES = ALL_TABLES
 ALL_31_TABLES = ALL_TABLES
 ALL_29_TABLES = ALL_TABLES
@@ -46,10 +56,10 @@ ALL_25_TABLES = ALL_TABLES
 
 
 def get_database_stats() -> dict:
-    """Порахувати рядки у всіх 32 фізичних таблицях й останні події outbox_events."""
+    """Порахувати рядки у всіх 41 фізичних таблицях й останні події outbox_events."""
     counts: dict[str, int] = {}
     with get_connection() as conn, conn.cursor() as cur:
-        # 1. Рахуємо кількість записів у кожній із 32 таблиць схеми (psycopg.sql)
+        # 1. Рахуємо кількість записів у кожній із 41 таблиці схеми (psycopg.sql)
         for table_name in ALL_TABLES:
             query = sql.SQL("SELECT COUNT(*) AS cnt FROM {}").format(
                 sql.Identifier(table_name)

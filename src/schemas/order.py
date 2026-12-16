@@ -2,7 +2,7 @@
 
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from logic.auth import normalize_pib
 from schemas.auth import CarrierType
@@ -97,3 +97,21 @@ class PayOrderRequest(BaseModel):
 
     outcome: Literal["approve", "decline"] = "approve"
     test_scenario: str | None = Field(default=None, max_length=120)
+
+
+class OrderTrackRequest(BaseModel):
+    """Публічний запит гостьового відстеження замовлення за номером і контактом."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    order_id: int = Field(gt=0)
+    contact: str = Field(min_length=3, max_length=254)
+
+    @field_validator("contact")
+    @classmethod
+    def check_contact_non_empty(cls, value: str) -> str:
+        """Очистити email або телефон і перевірити мінімальну довжину."""
+        clean = value.strip()
+        if len(clean) < 3:
+            raise ValueError("Вкажіть коректний email або номер телефону")
+        return clean

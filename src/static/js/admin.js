@@ -9,8 +9,8 @@
  * 100% XSS-safe DOM rendering · All API calls strictly authenticated (auth: true).
  */
 
-import { api } from "./api.js";
-import { loadStudioOverview, renderStudioPanel } from "./studio.js";
+import { api } from "./api.js?v=20261215a";
+import { loadStudioOverview, renderStudioPanel } from "./studio.js?v=20261215a";
 import {
   composeFullName,
   el,
@@ -31,7 +31,7 @@ import {
   registerAuthResetListener,
   showToast,
   state,
-} from "./state.js";
+} from "./state.js?v=20261215a";
 
 let actions = null;
 let customerSearchTimer = null;
@@ -77,6 +77,15 @@ function createInitialAdminState() {
     filterLocationId: "",
     ordersLoading: false,
     confirmCancelId: null,
+    expandedHistoryIds: new Set(),
+    orderHistoryById: {},
+    orderHistoryLoadingIds: new Set(),
+
+    // Audit logs state
+    auditLoading: false,
+    auditEntityType: "",
+    auditAction: "",
+    auditOffset: 0,
 
     // Analytics state
     analyticsLoading: false,
@@ -217,6 +226,28 @@ export async function loadAdminTabData(subTab = state.activeAdminTab) {
       adm.usersLoading = false;
       renderActiveStaffBody();
     }
+  } else if (subTab === "audit" && isAdminUser()) {
+    adm.auditLoading = true;
+    renderActiveStaffBody();
+    try {
+      const res = await api.adminGetAuditLogs({
+        entity_type: adm.auditEntityType,
+        action: adm.auditAction,
+        limit: 30,
+        offset: adm.auditOffset || 0,
+      });
+      state.adminAuditLogs = {
+        logs: res.logs || [],
+        total: Number(res.total ?? 0),
+        limit: Number(res.limit ?? 30),
+        offset: Number(res.offset ?? 0),
+      };
+    } catch (err) {
+      showToast(err.message, { type: "error" });
+    } finally {
+      adm.auditLoading = false;
+      renderActiveStaffBody();
+    }
   } else if (subTab === "studio" && isAdminUser()) {
     await loadStudioOverview();
     renderActiveStaffBody();
@@ -241,6 +272,8 @@ function renderActiveStaffBody() {
     renderAdminReconciliationSubtab(body);
   } else if (state.activeAdminTab === "users" && isAdminUser()) {
     renderAdminUsersSubtab(body);
+  } else if (state.activeAdminTab === "audit" && isAdminUser()) {
+    renderAdminAuditSubtab(body);
   } else if (state.activeAdminTab === "studio" && isAdminUser()) {
     renderStudioPanel(body, { standalone: false });
   } else {
@@ -249,7 +282,7 @@ function renderActiveStaffBody() {
   }
 }
 
-const ADMIN_ONLY_TABS = new Set(["promos", "reconciliation", "users", "studio"]);
+const ADMIN_ONLY_TABS = new Set(["promos", "reconciliation", "users", "audit", "studio"]);
 
 export function renderStaffPanel(container) {
   if (!isStaffUser()) {
@@ -301,6 +334,7 @@ export function renderStaffPanel(container) {
       { id: "promos", label: "Промокоди" },
       { id: "reconciliation", label: "Звірка з банком" },
       { id: "users", label: "Користувачі та ролі" },
+      { id: "audit", label: "Журнал аудиту" },
       { id: "studio", label: "Студія каталогу" },
     );
   }
@@ -1437,6 +1471,71 @@ function buildAdminOrderCard(order) {
     cardChildren.push(el("div", { className: "order-actions" }, btns));
   }
 
+  const orderIdNum = Number(order.id);
+  const isHistoryOpen = adm.expandedHistoryIds.has(orderIdNum);
+  const isHistoryLoading = adm.orderHistoryLoadingIds.has(orderIdNum);
+  const historyToggleBtn = el("button", {
+    className: "btn btn--subtle btn--sm",
+    text: isHistoryOpen ? "Сховати історію" : "Історія",
+    attrs: { type: "button", "aria-expanded": String(isHistoryOpen) },
+    on: {
+      click: async () => {
+        if (adm.expandedHistoryIds.has(orderIdNum)) {
+          adm.expandedHistoryIds.delete(orderIdNum);
+          renderActiveStaffBody();
+          return;
+        }
+        adm.expandedHistoryIds.add(orderIdNum);
+        if (!adm.orderHistoryById[orderIdNum]) {
+          adm.orderHistoryLoadingIds.add(orderIdNum);
+          renderActiveStaffBody();
+          try {
+            const res = await api.adminGetOrderHistory(orderIdNum);
+            adm.orderHistoryById[orderIdNum] = res?.history || [];
+          } catch (err) {
+            showToast(err.message || "Не вдалося завантажити історію статусів", { type: "error" });
+            adm.expandedHistoryIds.delete(orderIdNum);
+          } finally {
+            adm.orderHistoryLoadingIds.delete(orderIdNum);
+          }
+        }
+        renderActiveStaffBody();
+      },
+    },
+  });
+
+  cardChildren.push(el("div", { className: "order-actions" }, [historyToggleBtn]));
+
+  if (isHistoryOpen) {
+    if (isHistoryLoading) {
+      cardChildren.push(
+        el("div", { className: "inline-note", text: "Завантаження історії переходів..." }),
+      );
+    } else {
+      const hist = adm.orderHistoryById[orderIdNum] || [];
+      cardChildren.push(
+        el(
+          "div",
+          { className: "track-history-list" },
+          hist.length
+            ? hist.map((h) => {
+                const transition = h.from_status
+                  ? `${formatOrderStatus(h.from_status)} → ${formatOrderStatus(h.to_status)}`
+                  : formatOrderStatus(h.to_status);
+                const actorPart = h.changed_by_email || h.changed_by_role || "система";
+                return el("div", { className: "track-history-row" }, [
+                  el("span", {
+                    text: `${transition} · ${actorPart}${h.note ? ` · ${h.note}` : ""}`,
+                  }),
+                  el("span", { className: "tabular", text: formatDateTime(h.created_at) }),
+                ]);
+              })
+            : [el("div", { className: "inline-note", text: "Переходів статусів ще не зафіксовано." })],
+        ),
+      );
+    }
+  }
+
   return el("article", { className: "order-card" }, cardChildren);
 }
 
@@ -1714,7 +1813,7 @@ function renderStaffSupplySubtab(container) {
     ]),
   );
 
-  // 3. Admin ONLY: Safe Restock & Live Dynamic PostgreSQL Monitor (25/25)
+  // 3. Admin ONLY: Safe Restock & Live Dynamic PostgreSQL Monitor
   if (isAdminUser()) {
     const restockBtn = el("button", {
       className: "btn btn--outline btn--full btn--sm",
@@ -1739,8 +1838,11 @@ function renderStaffSupplySubtab(container) {
 
     const stats = state.dbStats;
     const tableEntries = stats && stats.tables ? Object.entries(stats.tables) : [];
-    const totalTables = Number(stats?.total_tables || tableEntries.length || 25);
-    const activeTables = tableEntries.length || totalTables;
+    const totalTables = Number(stats?.total_tables || tableEntries.length || 0);
+    const activeTables = tableEntries.length;
+    const dbStatsTitle = stats
+      ? `PostgreSQL · ${activeTables}/${totalTables} таблиць`
+      : "PostgreSQL · завантаження таблиць...";
 
     const statsGrid = el(
       "div",
@@ -1765,7 +1867,7 @@ function renderStaffSupplySubtab(container) {
         el("div", { className: "section-block__head" }, [
           el("h3", {
             className: "section-block__title tabular",
-            text: `PostgreSQL · ${activeTables}/${totalTables} таблиць`,
+            text: dbStatsTitle,
           }),
           el("button", {
             className: "text-link",
@@ -2811,4 +2913,175 @@ function renderAdminReconciliationSubtab(container) {
   ]);
 
   container.replaceChildren(headBar, statusCard, mismatchesSection, retriesSection);
+}
+
+/* ==========================================================================
+   SUB-TAB 8 · ЖУРНАЛ АУДИТУ (APPEND-ONLY AUDIT LOGS · ADMIN ONLY)
+   ========================================================================== */
+
+function formatAuditSummary(val) {
+  if (val === null || val === undefined) return "—";
+  if (typeof val === "string") return val;
+  try {
+    const entries = Object.entries(val).slice(0, 4);
+    if (!entries.length) return "—";
+    return entries.map(([k, v]) => `${k}: ${String(v)}`).join(" · ");
+  } catch {
+    return String(val);
+  }
+}
+
+function renderAdminAuditSubtab(container) {
+  const headBar = el("div", { className: "section-block__head" }, [
+    el("div", {}, [
+      el("h3", { className: "section-block__title", text: "Журнал аудиту дій (audit_logs)" }),
+      el("div", {
+        className: "inline-note",
+        text: "Незмінний append-only запис змін цін, ролей, промокодів, поставок та статусів",
+      }),
+    ]),
+    el("button", {
+      className: "text-link",
+      text: "Оновити",
+      attrs: { type: "button" },
+      on: { click: () => loadAdminTabData("audit") },
+    }),
+  ]);
+
+  const entitySelect = el(
+    "select",
+    {
+      className: "select",
+      on: {
+        change: (e) => {
+          adm.auditEntityType = e.target.value;
+          adm.auditOffset = 0;
+          loadAdminTabData("audit");
+        },
+      },
+    },
+    [
+      ["", "Усі сутності"],
+      ["order", "Замовлення (order)"],
+      ["user", "Користувачі (user)"],
+      ["product", "Товари (product)"],
+      ["product_variant", "Варіанти (product_variant)"],
+      ["promo_code", "Промокоди (promo_code)"],
+      ["supply", "Склад (supply)"],
+    ].map(([val, lbl]) =>
+      el("option", { text: lbl, attrs: { value: val, selected: adm.auditEntityType === val } }),
+    ),
+  );
+
+  const actionSelect = el(
+    "select",
+    {
+      className: "select",
+      on: {
+        change: (e) => {
+          adm.auditAction = e.target.value;
+          adm.auditOffset = 0;
+          loadAdminTabData("audit");
+        },
+      },
+    },
+    [
+      ["", "Усі дії"],
+      ["order.status_updated", "Зміна статусу замовлення"],
+      ["user.password_changed", "Зміна пароля"],
+      ["user.role_updated", "Зміна ролі/доступу"],
+      ["variant.updated", "Оновлення SKU"],
+      ["supply.transfer_created", "Переміщення складу"],
+    ].map(([val, lbl]) =>
+      el("option", { text: lbl, attrs: { value: val, selected: adm.auditAction === val } }),
+    ),
+  );
+
+  const filterBar = el("div", { className: "staff-filter-bar" }, [entitySelect, actionSelect]);
+
+  if (adm.auditLoading) {
+    container.replaceChildren(
+      headBar,
+      filterBar,
+      el("div", { className: "empty-state" }, [
+        el("span", { className: "ac-spinner", attrs: { "aria-hidden": "true" } }),
+        el("p", { text: "Завантаження журналу аудиту..." }),
+      ]),
+    );
+    return;
+  }
+
+  const auditData = state.adminAuditLogs || { logs: [], total: 0, limit: 30, offset: 0 };
+  const logs = Array.isArray(auditData.logs) ? auditData.logs : [];
+  const total = Number(auditData.total || 0);
+  const limit = Number(auditData.limit || 30);
+  const offset = Number(auditData.offset || 0);
+
+  const listNode = logs.length
+    ? el(
+        "div",
+        { className: "admin-users-list" },
+        logs.map((log) =>
+          el("article", { className: "admin-user-card" }, [
+            el("div", { className: "admin-user-card__head" }, [
+              el("div", {}, [
+                el("div", { className: "order-card__title-row" }, [
+                  el("span", { className: "order-code tabular", text: log.action || "audit" }),
+                  el("span", {
+                    className: "channel-badge",
+                    text: `${log.entity_type || "entity"}#${log.entity_id || "—"}`,
+                  }),
+                ]),
+                el("div", {
+                  className: "inline-note tabular",
+                  text: `${log.actor_email || log.actor_role || "system"} · ${formatDateTime(log.created_at)}`,
+                }),
+              ]),
+            ]),
+            log.old_value || log.new_value
+              ? el("div", {
+                  className: "inline-note tabular",
+                  text: `Було: ${formatAuditSummary(log.old_value)} → Стало: ${formatAuditSummary(log.new_value)}`,
+                })
+              : null,
+          ]),
+        ),
+      )
+    : el("div", { className: "empty-state" }, [
+        el("p", { text: "Записів у журналі аудиту за обраними фільтрами не знайдено." }),
+      ]);
+
+  const pager =
+    total > limit
+      ? el("div", { className: "order-actions" }, [
+          el("button", {
+            className: "btn btn--outline btn--sm",
+            text: "Попередня",
+            attrs: { type: "button", disabled: offset <= 0 },
+            on: {
+              click: () => {
+                adm.auditOffset = Math.max(0, offset - limit);
+                loadAdminTabData("audit");
+              },
+            },
+          }),
+          el("span", {
+            className: "inline-note tabular",
+            text: `${offset + 1}–${Math.min(total, offset + logs.length)} із ${total}`,
+          }),
+          el("button", {
+            className: "btn btn--outline btn--sm",
+            text: "Наступна",
+            attrs: { type: "button", disabled: offset + limit >= total },
+            on: {
+              click: () => {
+                adm.auditOffset = offset + limit;
+                loadAdminTabData("audit");
+              },
+            },
+          }),
+        ])
+      : null;
+
+  container.replaceChildren(headBar, filterBar, listNode, ...(pager ? [pager] : []));
 }

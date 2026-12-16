@@ -4,17 +4,17 @@
  * quick-add locks, session validation with silent refresh, and cross-module state sync.
  */
 
-import { initAccount, renderAccountDrawer, stopReservationCountdown } from "./account.js";
-import { initAdmin, loadAdminTabData } from "./admin.js";
-import { api, setSessionExpiredHandler } from "./api.js";
-import { createIcon } from "./icons.js";
+import { initAccount, renderAccountDrawer, renderTrackOrderModal, stopReservationCountdown } from "./account.js?v=20261215a";
+import { initAdmin, loadAdminTabData } from "./admin.js?v=20261215a";
+import { api, setSessionExpiredHandler } from "./api.js?v=20261215a";
+import { createIcon } from "./icons.js?v=20261215a";
 import {
   getCartItemCount,
   initCart,
   refreshCart,
   renderCartDrawer,
   updateCartItemQuantity,
-} from "./cart.js";
+} from "./cart.js?v=20261215a";
 import {
   initCatalog,
   refreshProductModalDetail,
@@ -26,19 +26,28 @@ import {
   renderProductModal,
   runLiveSearch,
   syncWishlistHearts,
-} from "./catalog.js";
+} from "./catalog.js?v=20261215a";
 import {
   closeActiveCheckoutDropdown,
   initCheckout,
   openCheckoutFlow,
   renderCheckout,
   stopBankPolling,
-} from "./checkout.js";
-import { initGate } from "./gate.js";
-import { initLookbook, renderLookbookMosaic, renderLookOverlay } from "./lookbook.js";
+} from "./checkout.js?v=20261215a";
+import { initGate } from "./gate.js?v=20261215a";
+import {
+  closeLookLightbox,
+  findLookByCodeOrId,
+  getLookShareCode,
+  initLookbook,
+  renderLookbookMosaic,
+  renderLookOverlay,
+  updateArchiveOpenerMeta,
+} from "./lookbook.js?v=20261215a";
 import {
   clearAuthSession,
   findProductById,
+  findProductBySlug,
   hasBackofficeAccess,
   isAdminUser,
   isCatalogEditorUser,
@@ -49,8 +58,8 @@ import {
   saveAuthSession,
   showToast,
   state,
-} from "./state.js";
-import { initStudio, loadStudioOverview } from "./studio.js";
+} from "./state.js?v=20261215a";
+import { initStudio, loadStudioOverview } from "./studio.js?v=20261215a";
 
 const quickAddLocks = new Set();
 const wishlistLocks = new Set();
@@ -102,56 +111,109 @@ function updateHeaderUI() {
 }
 
 function applyOverlayDom(name) {
-  if (state.activeOverlay === "checkout" && name !== "checkout") {
+  const visible = new Set(state.overlayStack);
+  if (name) visible.add(name);
+
+  if (state.activeOverlay === "checkout" && !visible.has("checkout")) {
     stopBankPolling();
   }
-  if (state.activeOverlay === "account" && name !== "account") {
+  if (state.activeOverlay === "account" && !visible.has("account")) {
     stopReservationCountdown();
   }
+  if (!visible.has("look")) {
+    closeLookLightbox();
+  }
+
   state.activeOverlay = name;
   const backdrop = document.getElementById("backdrop");
   const searchEl = document.getElementById("search-overlay");
   const lookEl = document.getElementById("look-overlay");
   const checkoutEl = document.getElementById("checkout-overlay");
   const productModal = document.getElementById("product-modal");
+  const trackModal = document.getElementById("track-modal");
+  const mobileNavDrawer = document.getElementById("mobile-nav-drawer");
   const cartDrawer = document.getElementById("cart-drawer");
   const accountDrawer = document.getElementById("account-drawer");
+  const menuBtn = document.getElementById("btn-open-menu");
 
-  const showBackdrop = name === "product" || name === "cart" || name === "account";
+  // Keep parent overlays (look / search / cart / account) visible behind product-modal.
+  const menuOpen = visible.has("menu");
+  const showBackdrop = visible.has("cart") || visible.has("account") || menuOpen;
   backdrop?.classList.toggle("is-open", showBackdrop);
-  searchEl?.classList.toggle("is-open", name === "search");
-  lookEl?.classList.toggle("is-open", name === "look");
-  checkoutEl?.classList.toggle("is-open", name === "checkout");
-  productModal?.classList.toggle("is-open", name === "product");
-  cartDrawer?.classList.toggle("is-open", name === "cart");
-  accountDrawer?.classList.toggle("is-open", name === "account");
+  searchEl?.classList.toggle("is-open", visible.has("search"));
+  lookEl?.classList.toggle("is-open", visible.has("look"));
+  checkoutEl?.classList.toggle("is-open", visible.has("checkout"));
+  productModal?.classList.toggle("is-open", visible.has("product"));
+  trackModal?.classList.toggle("is-open", visible.has("track"));
+  mobileNavDrawer?.classList.toggle("is-open", menuOpen);
+  cartDrawer?.classList.toggle("is-open", visible.has("cart"));
+  accountDrawer?.classList.toggle("is-open", visible.has("account"));
+
+  if (menuBtn) {
+    menuBtn.setAttribute("aria-expanded", String(menuOpen));
+    menuBtn.replaceChildren(createIcon(menuOpen ? "close" : "menu", 18));
+  }
 
   document.body.classList.toggle("no-scroll", name !== null);
   updateHeaderScrollState();
 }
 
-function setOverlay(name, { pushParent = false } = {}) {
+function syncDeepLinkUrl(overlayName, { skipHistory = false } = {}) {
+  if (skipHistory) return;
+  let desiredSearch = "";
+  if (overlayName === "product" && state.activeProductId) {
+    const prod = findProductById(state.activeProductId);
+    if (prod && prod.slug) {
+      desiredSearch = `?product=${encodeURIComponent(prod.slug)}`;
+    }
+  } else if (overlayName === "look" && state.activeLookId) {
+    const code = getLookShareCode(state.activeLookId);
+    if (code) {
+      desiredSearch = `?look=${encodeURIComponent(code)}`;
+    }
+  } else if (overlayName === null) {
+    const cur = new URLSearchParams(window.location.search);
+    if (!cur.has("product") && !cur.has("look")) return;
+    desiredSearch = "";
+  } else {
+    return;
+  }
+
+  const targetUrl = `${window.location.pathname}${desiredSearch}`;
+  const currentUrl = `${window.location.pathname}${window.location.search}`;
+  if (targetUrl !== currentUrl) {
+    window.history.pushState({ overlay: overlayName, search: desiredSearch }, "", targetUrl);
+  }
+}
+
+function setOverlay(name, { pushParent = false, skipHistory = false } = {}) {
   if (pushParent && state.activeOverlay && state.activeOverlay !== name) {
     state.overlayStack.push(state.activeOverlay);
   } else if (!pushParent) {
     state.overlayStack = [];
   }
   applyOverlayDom(name);
+  syncDeepLinkUrl(name, { skipHistory });
 }
 
-function popOverlay() {
+function popOverlay({ skipHistory = false } = {}) {
   const prev = state.overlayStack.pop() || null;
   applyOverlayDom(prev);
+  syncDeepLinkUrl(prev, { skipHistory });
   if (prev === "cart") renderCartDrawer();
   if (prev === "account") renderAccountDrawer();
   if (prev === "look" && state.activeLookId) {
-    renderLookOverlay(state.activeLookId, state.activeLookSubjectId);
+    const bodyEl = document.getElementById("look-overlay-body");
+    if (!bodyEl || !bodyEl.childElementCount) {
+      renderLookOverlay(state.activeLookId, state.activeLookSubjectId);
+    }
   }
 }
 
-function closeAllOverlays() {
+function closeAllOverlays({ skipHistory = false } = {}) {
   state.overlayStack = [];
   applyOverlayDom(null);
+  syncDeepLinkUrl(null, { skipHistory });
 }
 
 async function fetchCatalog(
@@ -194,13 +256,17 @@ async function fetchCatalog(
     }
     if (allRes) {
       state.allProducts = allRes.products || [];
+      state.catalogTotal = Number(allRes.total ?? state.allProducts.length);
     } else if (!state.allProducts.length) {
       state.allProducts = state.products;
+      state.catalogTotal = Number(filteredRes.total ?? state.products.length);
     }
 
     if (!lookbookRenderedOnce || forceAll) {
       renderLookbookMosaic();
       lookbookRenderedOnce = true;
+    } else {
+      updateArchiveOpenerMeta();
     }
     renderCollectionPills();
     renderFacetControls();
@@ -260,6 +326,7 @@ async function refreshAll({
             }
           }
           renderCollectionPills();
+          updateArchiveOpenerMeta();
         })
         .catch(() => {}),
     );
@@ -370,7 +437,7 @@ const actions = {
   updateHeaderUI,
   refreshAll,
 
-  openProductModal(productId, variantId = null) {
+  openProductModal(productId, variantId = null, { skipHistory = false } = {}) {
     const canReturnToParent =
       state.activeOverlay === "look" ||
       state.activeOverlay === "cart" ||
@@ -378,17 +445,22 @@ const actions = {
       state.activeOverlay === "account";
     const cached = findProductById(productId);
     renderProductModal(productId, variantId);
-    setOverlay("product", { pushParent: canReturnToParent });
+    setOverlay("product", { pushParent: canReturnToParent, skipHistory });
     if (cached && cached.slug) {
       refreshProductModalDetail(cached);
     }
   },
 
-  openLookOverlay(lookId, subjectId = null) {
+  openLookOverlay(lookId, subjectId = null, { skipHistory = false } = {}) {
     state.activeLookId = lookId;
     state.activeLookSubjectId = subjectId;
     renderLookOverlay(lookId, subjectId);
-    setOverlay("look");
+    setOverlay("look", { skipHistory });
+  },
+
+  openTrackModal() {
+    renderTrackOrderModal();
+    setOverlay("track");
   },
 
   openCheckout(options = {}) {
@@ -450,6 +522,13 @@ const actions = {
     if (scrollToCatalog) {
       document.getElementById("catalog")?.scrollIntoView({ behavior: "smooth" });
     }
+  },
+
+  async openCollectionCatalog(collectionSlug) {
+    closeAllOverlays();
+    state.catalogFilters.page = 1;
+    await fetchCatalog("Усі", { collection: collectionSlug || "Усі" });
+    document.getElementById("catalog")?.scrollIntoView({ behavior: "smooth" });
   },
 
   async applyCatalogFilters() {
@@ -697,10 +776,31 @@ const actions = {
 function bindGlobalEvents() {
   window.addEventListener("scroll", updateHeaderScrollState, { passive: true });
 
+  document.getElementById("btn-open-menu")?.addEventListener("click", () => {
+    if (state.activeOverlay === "menu") {
+      closeAllOverlays();
+    } else {
+      setOverlay("menu");
+    }
+  });
+  document.getElementById("btn-close-menu")?.addEventListener("click", closeAllOverlays);
+
+  document.querySelectorAll("[data-nav-target]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const targetId = btn.dataset.navTarget;
+      closeAllOverlays();
+      if (targetId) {
+        document.getElementById(targetId)?.scrollIntoView({ behavior: "smooth" });
+      }
+    });
+  });
+
   document.querySelectorAll("[data-category]").forEach((btn) => {
     btn.addEventListener("click", () => {
-      const fromHeader = Boolean(btn.closest("#header-nav"));
-      actions.selectCategory(btn.dataset.category, fromHeader);
+      const fromMobile = Boolean(btn.closest("#mobile-nav-categories"));
+      if (fromMobile) closeAllOverlays();
+      const shouldScroll = Boolean(btn.closest("#header-nav")) || fromMobile;
+      actions.selectCategory(btn.dataset.category, shouldScroll);
     });
   });
 
@@ -718,6 +818,48 @@ function bindGlobalEvents() {
     actions.openCart();
   });
   document.getElementById("btn-close-cart")?.addEventListener("click", closeAllOverlays);
+
+  document.getElementById("btn-open-track")?.addEventListener("click", () => {
+    actions.openTrackModal();
+  });
+  document.getElementById("btn-footer-track")?.addEventListener("click", () => {
+    actions.openTrackModal();
+  });
+  document.getElementById("btn-close-track")?.addEventListener("click", () => popOverlay());
+  document.getElementById("track-modal")?.addEventListener("click", (evt) => {
+    if (evt.target.id === "track-modal") {
+      popOverlay();
+    }
+  });
+
+  window.addEventListener("popstate", async () => {
+    const params = new URLSearchParams(window.location.search);
+    const productSlug = (params.get("product") || "").trim();
+    const lookCode = (params.get("look") || "").trim();
+    if (productSlug) {
+      let prod = findProductBySlug(productSlug);
+      if (!prod) {
+        try {
+          const res = await api.getProduct(productSlug);
+          prod = res?.product || res || null;
+        } catch {
+          prod = null;
+        }
+      }
+      if (prod && prod.id) {
+        actions.openProductModal(prod.id, null, { skipHistory: true });
+        return;
+      }
+    }
+    if (lookCode) {
+      const look = findLookByCodeOrId(lookCode);
+      if (look && look.id) {
+        actions.openLookOverlay(look.id, null, { skipHistory: true });
+        return;
+      }
+    }
+    closeAllOverlays({ skipHistory: true });
+  });
 
   document.getElementById("btn-open-account")?.addEventListener("click", () => {
     if (isMerchandiserUser()) {
@@ -759,6 +901,10 @@ function bindGlobalEvents() {
 
   window.addEventListener("keydown", (evt) => {
     if (evt.key !== "Escape" || state.activeOverlay === null) return;
+    if (state.activeOverlay === "look" && closeLookLightbox()) {
+      evt.preventDefault();
+      return;
+    }
     if (state.activeOverlay === "checkout" && closeActiveCheckoutDropdown()) {
       evt.preventDefault();
       return;
@@ -795,6 +941,8 @@ async function bootstrap() {
   const urlParams = new URLSearchParams(window.location.search);
   const paidOrderParam = (urlParams.get("paid_order") || "").trim();
   const bankReceiptParam = (urlParams.get("bank_receipt") || "").trim();
+  const productDeepLink = (urlParams.get("product") || "").trim();
+  const lookDeepLink = (urlParams.get("look") || "").trim();
   const returnedFromBank = Boolean(paidOrderParam || bankReceiptParam);
   if (returnedFromBank) {
     window.history.replaceState({}, "", window.location.pathname);
@@ -807,7 +955,7 @@ async function bootstrap() {
     if (state.activeOverlay === "checkout") renderCheckout();
   });
 
-  initGate({ autoDismiss: returnedFromBank });
+  initGate({ autoDismiss: returnedFromBank || Boolean(productDeepLink || lookDeepLink) });
   initLookbook(actions);
   initCatalog(actions);
   initCart(actions);
@@ -832,6 +980,10 @@ async function bootstrap() {
       crmPublicUrl: cfgRes.crm_public_url || "",
       storePublicUrl: cfgRes.store_public_url || "",
     };
+    if (cfgRes.asset_version && String(cfgRes.asset_version) !== state.assetVersion) {
+      state.assetVersion = String(cfgRes.asset_version);
+      renderCatalogGrid();
+    }
   }
   state.locations = locRes.locations || [];
   state.categories = catRes.categories || [];
@@ -849,6 +1001,28 @@ async function bootstrap() {
   });
   renderCartDrawer();
   updateHeaderUI();
+
+  if (!returnedFromBank) {
+    if (productDeepLink) {
+      let prod = findProductBySlug(productDeepLink);
+      if (!prod) {
+        try {
+          const res = await api.getProduct(productDeepLink);
+          prod = res?.product || res || null;
+        } catch {
+          prod = null;
+        }
+      }
+      if (prod && prod.id) {
+        actions.openProductModal(prod.id, null, { skipHistory: true });
+      }
+    } else if (lookDeepLink) {
+      const look = findLookByCodeOrId(lookDeepLink);
+      if (look && look.id) {
+        actions.openLookOverlay(look.id, null, { skipHistory: true });
+      }
+    }
+  }
 
   if (returnedFromBank) {
     const toastMsg = bankReceiptParam

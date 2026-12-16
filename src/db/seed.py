@@ -74,7 +74,7 @@ SEED_PRODUCTS: list[dict[str, Any]] = [
         "slug": "terroni-shell-anorak",
         "name": "Анорак 3L Terroni Shell",
         "brand": "CORPUS TERRAE",
-        "safety_cert": "LOT 004 · 3L WAX",
+        "safety_cert": "LOT 001 · 3L WAX",
         "supplier_country": "China",
         "unit_cost_usd": Decimal("112.00"),
         "description": (
@@ -94,7 +94,7 @@ SEED_PRODUCTS: list[dict[str, Any]] = [
         "slug": "scoria-cargo-pants",
         "name": "Карго-штани Scoria 3L",
         "brand": "CORPUS TERRAE",
-        "safety_cert": "LOT 004 · 3L",
+        "safety_cert": "LOT 001 · 3L",
         "supplier_country": "China",
         "unit_cost_usd": Decimal("84.00"),
         "description": (
@@ -113,7 +113,7 @@ SEED_PRODUCTS: list[dict[str, Any]] = [
         "slug": "cruda-stripe-oversuit",
         "name": "Вощений костюм Cruda Stripe",
         "brand": "CORPUS TERRAE",
-        "safety_cert": "LOT 004 · TINTURA",
+        "safety_cert": "LOT 001 · TINTURA",
         "supplier_country": "China",
         "unit_cost_usd": Decimal("142.00"),
         "description": (
@@ -131,7 +131,7 @@ SEED_PRODUCTS: list[dict[str, Any]] = [
         "slug": "stratum-rib-hood",
         "name": "Балаклава-штурмовка Stratum",
         "brand": "CORPUS TERRAE",
-        "safety_cert": "LOT 004 · WOOL",
+        "safety_cert": "LOT 001 · WOOL",
         "supplier_country": "Bangladesh",
         "unit_cost_usd": Decimal("22.00"),
         "description": (
@@ -148,7 +148,7 @@ SEED_PRODUCTS: list[dict[str, Any]] = [
         "slug": "cenere-down-parka",
         "name": "Пуховик Cenere Noctis",
         "brand": "CORPUS TERRAE",
-        "safety_cert": "LOT 004 · 800FP",
+        "safety_cert": "LOT 001 · 800FP",
         "supplier_country": "China",
         "unit_cost_usd": Decimal("168.00"),
         "description": (
@@ -167,7 +167,7 @@ SEED_PRODUCTS: list[dict[str, Any]] = [
         "slug": "radix-35l-pack",
         "name": "Рюкзак Radix 35L + Фляга",
         "brand": "CORPUS TERRAE",
-        "safety_cert": "LOT 004 · DYNEEMA",
+        "safety_cert": "LOT 001 · DYNEEMA",
         "supplier_country": "China",
         "unit_cost_usd": Decimal("72.00"),
         "description": (
@@ -191,7 +191,7 @@ SEED_PRODUCTS: list[dict[str, Any]] = [
             "Вкорочена технічна куртка зі світловідбивними швами, що спалахують "
             "під прямим спалахом чи ІЧ-камерою, та вибитим клеймом SUTURA."
         ),
-        "image": "/static/assets/images/ct-specimen-shell.webp",
+        "image": "/static/assets/images/ct-obsidian-poncho.webp",
         "variants": [
             ("CT-SPEC-M", "M", "Світлий Графіт / 3M", 490, Decimal("15600.00")),
             ("CT-SPEC-L", "L", "Світлий Графіт / 3M", 520, Decimal("15600.00")),
@@ -209,7 +209,7 @@ SEED_PRODUCTS: list[dict[str, Any]] = [
             "Прямі нейлонові штани кольору холодного попелу з прихованими "
             "блискавками й світловідбивною тасьмою по боковому шву."
         ),
-        "image": "/static/assets/images/ct-nightwalk-pants.webp",
+        "image": "/static/assets/images/ct-feldspar-shorts.webp",
         "variants": [
             ("CT-NGHT-S", "S", "Холодний Попіл", 390, Decimal("8900.00")),
             ("CT-NGHT-M", "M", "Холодний Попіл", 415, Decimal("8900.00")),
@@ -221,7 +221,7 @@ SEED_PRODUCTS: list[dict[str, Any]] = [
         "slug": "oxidized-knit-longsleeve",
         "name": "Лонгслів Oxidized Knit",
         "brand": "CORPUS TERRAE",
-        "safety_cert": "LOT 004 · MMIV",
+        "safety_cert": "LOT 001 · MMIV",
         "supplier_country": "Bangladesh",
         "unit_cost_usd": Decimal("44.00"),
         "description": (
@@ -240,7 +240,7 @@ SEED_PRODUCTS: list[dict[str, Any]] = [
         "slug": "basalt-wide-zip-denim",
         "name": "Широкі штани Basalt Zip",
         "brand": "CORPUS TERRAE",
-        "safety_cert": "LOT 004 · RAW",
+        "safety_cert": "LOT 001 · RAW",
         "supplier_country": "Bangladesh",
         "unit_cost_usd": Decimal("78.00"),
         "description": (
@@ -259,7 +259,7 @@ SEED_PRODUCTS: list[dict[str, Any]] = [
         "slug": "terra-messenger-bag",
         "name": "Сумка Terra Messenger",
         "brand": "CORPUS TERRAE",
-        "safety_cert": "LOT 004 · WAX",
+        "safety_cert": "LOT 001 · WAX",
         "supplier_country": "China",
         "unit_cost_usd": Decimal("56.00"),
         "description": (
@@ -276,7 +276,7 @@ SEED_PRODUCTS: list[dict[str, Any]] = [
         "slug": "solum-lug-boots",
         "name": "Черевики Solum Lug",
         "brand": "CORPUS TERRAE",
-        "safety_cert": "LOT 004 · CUOIO",
+        "safety_cert": "LOT 001 · CUOIO",
         "supplier_country": "Bangladesh",
         "unit_cost_usd": Decimal("124.00"),
         "description": (
@@ -296,7 +296,7 @@ SEED_PRODUCTS: list[dict[str, Any]] = [
         "slug": "raw-rib-tank",
         "name": "Майка Raw Rib Tank",
         "brand": "CORPUS TERRAE",
-        "safety_cert": "LOT 004 · LINO",
+        "safety_cert": "LOT 001 · LINO",
         "supplier_country": "Bangladesh",
         "unit_cost_usd": Decimal("19.00"),
         "description": (
@@ -315,7 +315,7 @@ SEED_PRODUCTS: list[dict[str, Any]] = [
         "slug": "archivio-tailored-coat",
         "name": "Пальто-блейзер Archivio",
         "brand": "CORPUS TERRAE",
-        "safety_cert": "LOT 004 · WOOL",
+        "safety_cert": "LOT 001 · WOOL",
         "supplier_country": "Bangladesh",
         "unit_cost_usd": Decimal("148.00"),
         "description": (
@@ -334,7 +334,7 @@ SEED_PRODUCTS: list[dict[str, Any]] = [
         "slug": "pinstripe-wide-trousers",
         "name": "Штани Pinstripe Wide",
         "brand": "CORPUS TERRAE",
-        "safety_cert": "LOT 004 · WOOL",
+        "safety_cert": "LOT 001 · WOOL",
         "supplier_country": "Bangladesh",
         "unit_cost_usd": Decimal("86.00"),
         "description": (
@@ -355,7 +355,7 @@ PRODUCT_IMAGE_BY_SLUG = {item["slug"]: item["image"] for item in SEED_PRODUCTS}
 SEED_PROMO_CODES = [
     ("CORPUS10", "percent", Decimal("10.00"), Decimal("2000.00")),
     ("SUTURA500", "fixed", Decimal("500.00"), Decimal("4000.00")),
-    ("LOT004", "percent", Decimal("15.00"), Decimal("10000.00")),
+    ("LOT001", "percent", Decimal("15.00"), Decimal("10000.00")),
     ("TERRAE1000", "fixed", Decimal("1000.00"), Decimal("15000.00")),
 ]
 
@@ -443,67 +443,29 @@ SEED_STAFF_AND_DEMO_USERS: list[
 
 SEED_COLLECTIONS: list[dict[str, Any]] = [
     {
-        "code": "LOT-004",
-        "slug": "lot-004-sutura",
-        "title": "LOT 004 · SUTURA",
-        "subtitle": "Архівний технічний верхній одяг та трикотаж AW26",
-        "season": "AW26",
+        "code": "LOT-001",
+        "slug": "lot-001-sutura",
+        "title": "LOT 001 · SUTURA",
+        "subtitle": "Архівний технічний верхній одяг, трикотаж та високогірний дроп",
+        "season": "AW26/27",
         "description": (
-            "Основний номерний дроп CORPUS TERRAE: 15 моделей із 3L-мембрани, "
-            "вощеного полотна, сирого 14oz деніму та гумових підошов Vibram-профілю."
+            "Єдина номерна колекція CORPUS TERRAE: 3L-мембрана, вощене полотно, "
+            "меринос 260 г/м², сирий 14oz денім, пух 800FP та взуття Vibram-профілю."
         ),
         "cover_image_url": "/static/assets/images/look-01-terra-rossa.webp",
         "status": "published",
         "sort_order": 1,
-        "product_slugs": [p["slug"] for p in SEED_PRODUCTS],
+        "product_slugs": [
+            *(p["slug"] for p in SEED_PRODUCTS),
+            "obsidian-storm-poncho",
+            "feldspar-ripstop-shorts",
+        ],
         "featured_slugs": {
             "terroni-shell-anorak",
             "cenere-down-parka",
             "basalt-wide-zip-denim",
             "solum-lug-boots",
         },
-    },
-    {
-        "code": "CAPSULE-ESS",
-        "slug": "monolith-essentials",
-        "title": "CAPSULE · MONOLITH",
-        "subtitle": "Базова архітектурна добірка на кожен день",
-        "season": "CORE",
-        "description": (
-            "Кураторська M:N добірка позасезонних речей із поточного дропу: "
-            "трикотаж, важкий денім, взуття Solum і технічні аксесуари."
-        ),
-        "cover_image_url": "/static/assets/images/look-04-ridge-2004.webp",
-        "status": "published",
-        "sort_order": 2,
-        "product_slugs": [
-            "oxidized-knit-longsleeve",
-            "raw-rib-tank",
-            "basalt-wide-zip-denim",
-            "solum-lug-boots",
-            "radix-35l-pack",
-            "stratum-rib-hood",
-        ],
-        "featured_slugs": {"basalt-wide-zip-denim", "solum-lug-boots"},
-    },
-    {
-        "code": "LOT-005",
-        "slug": "lot-005-basalt",
-        "title": "LOT 005 · BASALT (DRAFT)",
-        "subtitle": "Майбутній весняний дроп у підготовці — Студія каталогу",
-        "season": "SS27",
-        "description": (
-            "Неопублікована колекція в чернетці: моделі проходять фінальну "
-            "перевірку фото, описів і поставок на склад перед релізом."
-        ),
-        "cover_image_url": "/static/assets/images/look-03-trailcam.webp",
-        "status": "draft",
-        "sort_order": 3,
-        "product_slugs": [
-            "obsidian-storm-poncho",
-            "feldspar-ripstop-shorts",
-        ],
-        "featured_slugs": {"obsidian-storm-poncho"},
     },
 ]
 
@@ -513,12 +475,12 @@ SEED_DRAFT_PRODUCTS: list[dict[str, Any]] = [
         "slug": "obsidian-storm-poncho",
         "name": "Плащ-пончо Obsidian Storm",
         "brand": "CORPUS TERRAE",
-        "safety_cert": "LOT 005 · DRAFT",
+        "safety_cert": "LOT 001 · DRAFT",
         "description": (
-            "Чернетка майбутнього релізу LOT 005: ультралегке пончо з 2.5L "
+            "Чернетка майбутнього розширення LOT 001: ультралегке пончо з 2.5L "
             "ріпстопу зі зварними швами й магнітним клапаном капюшона."
         ),
-        "image": "/static/assets/images/ct-specimen-shell.webp",
+        "image": "/static/assets/images/ct-obsidian-poncho.webp",
         "status": "draft",
         "variants": [
             ("CT-OBSD-OS", "OS", "Обсидіан", 410, Decimal("12400.00")),
@@ -529,12 +491,12 @@ SEED_DRAFT_PRODUCTS: list[dict[str, Any]] = [
         "slug": "feldspar-ripstop-shorts",
         "name": "Шорти-карго Feldspar Ripstop",
         "brand": "CORPUS TERRAE",
-        "safety_cert": "LOT 005 · REVIEW",
+        "safety_cert": "LOT 001 · REVIEW",
         "description": (
-            "Модель на перевірці перед релізом LOT 005: подовжені шорти-бермуди "
+            "Модель на перевірці перед релізом у LOT 001: подовжені шорти-бермуди "
             "з об'ємними складками та фурнітурою Cobra."
         ),
-        "image": "/static/assets/images/ct-nightwalk-pants.webp",
+        "image": "/static/assets/images/ct-feldspar-shorts.webp",
         "status": "in_review",
         "variants": [
             ("CT-FELD-M", "M", "Сірий Польовий Шпат", 340, Decimal("7600.00")),
@@ -545,7 +507,7 @@ SEED_DRAFT_PRODUCTS: list[dict[str, Any]] = [
 
 SEED_LOOKBOOKS: list[dict[str, Any]] = [
     {
-        "collection_slug": "lot-004-sutura",
+        "collection_slug": "lot-001-sutura",
         "code": "look-01",
         "title": "TERRA ROSSA",
         "subtitle": "3L Waxed Shell · Scoria Cargo · Cruda",
@@ -559,7 +521,7 @@ SEED_LOOKBOOKS: list[dict[str, Any]] = [
         ],
     },
     {
-        "collection_slug": "lot-004-sutura",
+        "collection_slug": "lot-001-sutura",
         "code": "look-02",
         "title": "NOCTIS",
         "subtitle": "Cenere 800FP · Radix 35L",
@@ -568,52 +530,13 @@ SEED_LOOKBOOKS: list[dict[str, Any]] = [
         "slugs": ["cenere-down-parka", "radix-35l-pack"],
     },
     {
-        "collection_slug": "lot-004-sutura",
+        "collection_slug": "lot-001-sutura",
         "code": "look-03",
         "title": "CAM 08/09",
         "subtitle": "Specimen 3M · Nightwalk",
         "image_url": "/static/assets/images/look-03-trailcam.webp",
         "sort_order": 3,
-        "slugs": ["specimen-reflect-shell", "nightwalk-tech-pants", "stratum-rib-hood"],
-    },
-    {
-        "collection_slug": "lot-004-sutura",
-        "code": "look-04",
-        "title": "RIDGE",
-        "subtitle": "Oxidized Knit · Basalt 14oz · Solum",
-        "image_url": "/static/assets/images/look-04-ridge-2004.webp",
-        "sort_order": 4,
-        "slugs": [
-            "oxidized-knit-longsleeve",
-            "basalt-wide-zip-denim",
-            "terra-messenger-bag",
-            "solum-lug-boots",
-        ],
-    },
-    {
-        "collection_slug": "lot-004-sutura",
-        "code": "look-05",
-        "title": "LIMESTONE",
-        "subtitle": "Raw Rib Linen · Scoria · Solum",
-        "image_url": "/static/assets/images/look-05-limestone.webp",
-        "sort_order": 5,
-        "slugs": ["raw-rib-tank", "scoria-cargo-pants", "solum-lug-boots"],
-    },
-    {
-        "collection_slug": "lot-004-sutura",
-        "code": "look-06",
-        "title": "ATELIER",
-        "subtitle": "Dry Wool · Pinstripe · Basalt",
-        "image_url": "/static/assets/images/look-06-atelier-flash.webp",
-        "sort_order": 6,
-        "slugs": [
-            "archivio-tailored-coat",
-            "oxidized-knit-longsleeve",
-            "raw-rib-tank",
-            "pinstripe-wide-trousers",
-            "basalt-wide-zip-denim",
-            "solum-lug-boots",
-        ],
+        "slugs": ["specimen-reflect-shell", "nightwalk-tech-pants"],
     },
 ]
 
@@ -700,14 +623,38 @@ def _run_safe_migrations(cur, warehouse_id: int) -> None:
         """
     )
 
-    # 5. Розширюємо ролі користувачів (додаємо merchandiser) та PIM-статус товарів
+    # 5. Розширюємо ролі користувачів (6 ролей RBAC) та PIM-статус товарів
+    cur.execute(
+        """
+        ALTER TABLE roles
+        DROP CONSTRAINT IF EXISTS roles_code_check,
+        DROP CONSTRAINT IF EXISTS chk_roles_code,
+        ADD CONSTRAINT chk_roles_code CHECK (
+            code IN (
+                'customer',
+                'model',
+                'manager',
+                'merchandiser',
+                'creative_producer',
+                'admin'
+            )
+        )
+        """
+    )
     cur.execute(
         """
         ALTER TABLE users
         DROP CONSTRAINT IF EXISTS users_role_check,
         DROP CONSTRAINT IF EXISTS chk_users_role,
         ADD CONSTRAINT chk_users_role CHECK (
-            role IN ('customer', 'manager', 'merchandiser', 'admin')
+            role IN (
+                'customer',
+                'model',
+                'manager',
+                'merchandiser',
+                'creative_producer',
+                'admin'
+            )
         )
         """
     )
@@ -837,7 +784,7 @@ STORE_DOMAIN_CONSTRAINTS: list[tuple[str, str, str]] = [
         "char_length(image_url) BETWEEN 1 AND 500 "
         "AND (image_url LIKE '/static/%' OR image_url LIKE 'https://%')",
     ),
-    ("stock_transfers", "chk_stock_transfers_qty", "quantity > 0 AND quantity <= 100"),
+    ("stock_transfers", "chk_stock_transfers_qty", "quantity > 0 AND quantity <= 5000"),
     (
         "purchase_order_items",
         "chk_po_items_qty_ordered",
@@ -976,72 +923,312 @@ def _seed_supply_and_transfers(
     sup_by_country: dict[str, int],
     wh_id: int,
 ) -> None:
-    """Зберегти стартові закупівлі з Китаю/Бангладешу й переміщення у простори."""
+    """Узгодити документи закупівель і погрузок із inventory та додати активні етапи."""
     cost_by_sku, country_by_sku = _build_seed_sku_maps()
+    if not all_variants:
+        return
 
-    # 1. Заповнюємо стартові purchase_orders, якщо ще немає жодної поставки
+    var_by_id = {int(v["id"]): v for v in all_variants}
+
+    # 1. Звіряємо отримані закупівлі (purchase_orders status='received') з inventory
+    cur.execute(
+        """
+        SELECT variant_id, COALESCE(SUM(stock_qty), 0) AS inv_total
+        FROM inventory
+        GROUP BY variant_id
+        """
+    )
+    inv_totals = {int(r["variant_id"]): int(r["inv_total"]) for r in cur.fetchall()}
+
+    cur.execute(
+        """
+        SELECT poi.variant_id, COALESCE(SUM(poi.quantity_received), 0) AS po_total
+        FROM purchase_order_items poi
+        JOIN purchase_orders po ON po.id = poi.purchase_order_id
+        WHERE po.status = 'received'
+        GROUP BY poi.variant_id
+        """
+    )
+    po_totals = {int(r["variant_id"]): int(r["po_total"]) for r in cur.fetchall()}
+
     cur.execute("SELECT COUNT(*) AS cnt FROM purchase_orders")
-    if cur.fetchone()["cnt"] == 0 and all_variants:
-        po_lines: dict[str, list[tuple[int, int, Decimal]]] = {
-            "China": [],
-            "Bangladesh": [],
-        }
-        total_units = sum(DEFAULT_CAPSULE_STOCK.values())
-        for variant in all_variants:
-            country = country_by_sku.get(variant["sku"], "China")
-            cost_usd = cost_by_sku.get(variant["sku"], Decimal("65.00"))
-            po_lines[country].append((variant["id"], total_units, cost_usd))
+    had_existing_pos = int(cur.fetchone()["cnt"]) > 0
 
-        for country, lines in po_lines.items():
-            if not lines or country not in sup_by_country:
-                continue
-            po_total = sum((cost * qty for _, qty, cost in lines), Decimal("0.00"))
+    po_lines: dict[str, list[tuple[int, int, Decimal]]] = {
+        "China": [],
+        "Bangladesh": [],
+    }
+    for var_id, variant in var_by_id.items():
+        shortfall = inv_totals.get(var_id, 0) - po_totals.get(var_id, 0)
+        if shortfall <= 0:
+            continue
+        country = country_by_sku.get(variant["sku"], "China")
+        cost_usd = cost_by_sku.get(variant["sku"], Decimal("65.00"))
+        remaining = shortfall
+        while remaining > 0:
+            chunk = min(remaining, 500)
+            po_lines[country].append((var_id, chunk, cost_usd))
+            remaining -= chunk
+
+    po_note = (
+        "Допоставка каталогу (звірка залишків з inventory)"
+        if had_existing_pos
+        else "Стартова закупівля каталогу CORPUS TERRAE"
+    )
+    for country, lines in po_lines.items():
+        if not lines or country not in sup_by_country:
+            continue
+        po_total = sum((cost * qty for _, qty, cost in lines), Decimal("0.00"))
+        cur.execute(
+            """
+            INSERT INTO purchase_orders (
+                supplier_id, destination_location_id, status,
+                total_cost_usd, currency, ordered_at, received_at, notes
+            )
+            VALUES (
+                %s, %s, 'received', %s, 'USD',
+                now() - interval '7 days', now() - interval '5 days', %s
+            )
+            RETURNING id
+            """,
+            (sup_by_country[country], wh_id, po_total, po_note),
+        )
+        po_id = cur.fetchone()["id"]
+        for var_id, qty, cost_usd in lines:
+            cur.execute(
+                """
+                INSERT INTO purchase_order_items (
+                    purchase_order_id, variant_id,
+                    quantity_ordered, quantity_received, unit_cost_usd
+                )
+                VALUES (%s, %s, %s, %s, %s)
+                """,
+                (po_id, var_id, qty, qty, cost_usd),
+            )
+
+    # 2. Звіряємо отримані погрузки (stock_transfers + items) з магазинами
+    store_codes = ("ST-KYIV", "ST-LVIV", "ST-ODESA", "ST-KHARKIV")
+    store_ids = [loc_ids[code] for code in store_codes if code in loc_ids]
+    if store_ids:
+        cur.execute(
+            """
+            SELECT location_id, variant_id, stock_qty
+            FROM inventory
+            WHERE location_id = ANY(%s) AND stock_qty > 0
+            ORDER BY location_id, variant_id
+            """,
+            (store_ids,),
+        )
+        store_inv_rows = cur.fetchall()
+
+        # Підсумовуємо отримані позиції з stock_transfer_items (+ legacy fallback)
+        cur.execute(
+            """
+            SELECT st.to_location_id AS location_id,
+                   COALESCE(sti.variant_id, st.variant_id) AS variant_id,
+                   COALESCE(SUM(COALESCE(sti.quantity, st.quantity)), 0) AS tr_total
+            FROM stock_transfers st
+            LEFT JOIN stock_transfer_items sti ON sti.transfer_id = st.id
+            WHERE st.to_location_id = ANY(%s)
+              AND st.status = 'received'
+              AND COALESCE(sti.variant_id, st.variant_id) IS NOT NULL
+            GROUP BY st.to_location_id, COALESCE(sti.variant_id, st.variant_id)
+            """,
+            (store_ids,),
+        )
+        tr_totals = {
+            (int(r["location_id"]), int(r["variant_id"])): int(r["tr_total"])
+            for r in cur.fetchall()
+        }
+
+        missing_by_store: dict[int, list[tuple[int, int]]] = {}
+        for row in store_inv_rows:
+            loc_id = int(row["location_id"])
+            var_id = int(row["variant_id"])
+            delta = int(row["stock_qty"]) - tr_totals.get((loc_id, var_id), 0)
+            if delta > 0:
+                missing_by_store.setdefault(loc_id, []).append((var_id, delta))
+
+        # Створюємо 1 консолідовану накладну погрузки на кожен магазин (Header + Items)
+        for loc_id, items in missing_by_store.items():
+            total_qty = sum(qty for _, qty in items)
+            cur.execute(
+                """
+                INSERT INTO stock_transfers (
+                    from_location_id, to_location_id, variant_id,
+                    quantity, status, created_at, received_at, notes
+                )
+                VALUES (
+                    %s, %s, NULL, %s, 'received',
+                    now() - interval '3 days', now() - interval '2 days',
+                    'Стартова погрузка каталогу зі складу WH-KYIV-HUB у магазин'
+                )
+                RETURNING id
+                """,
+                (wh_id, loc_id, total_qty),
+            )
+            tr_id = cur.fetchone()["id"]
+            for var_id, qty in items:
+                cur.execute(
+                    """
+                    INSERT INTO stock_transfer_items (transfer_id, variant_id, quantity)
+                    VALUES (%s, %s, %s)
+                    ON CONFLICT (transfer_id, variant_id)
+                    DO UPDATE SET
+                        quantity = stock_transfer_items.quantity + EXCLUDED.quantity
+                    """,
+                    (tr_id, var_id, min(qty, 500)),
+                )
+
+    # 3. Забезпечуємо активні поставки (ordered / in_transit) для канбан-воронки CRM
+    cur.execute(
+        """
+        SELECT COUNT(*) AS cnt
+        FROM purchase_orders
+        WHERE status IN ('draft', 'ordered', 'in_transit')
+        """
+    )
+    if int(cur.fetchone()["cnt"]) == 0:
+        sample_vars = all_variants[:4]
+        if "China" in sup_by_country and len(sample_vars) >= 2:
+            china_items = [
+                (
+                    int(v["id"]),
+                    30,
+                    cost_by_sku.get(v["sku"], Decimal("72.00")),
+                )
+                for v in sample_vars[:2]
+            ]
+            china_total = sum(
+                (cost * qty for _, qty, cost in china_items), Decimal("0.00")
+            )
             cur.execute(
                 """
                 INSERT INTO purchase_orders (
                     supplier_id, destination_location_id, status,
-                    total_cost_usd, currency, received_at
+                    total_cost_usd, currency, ordered_at, expected_arrival_at, notes
                 )
-                VALUES (%s, %s, 'received', %s, 'USD', now() - interval '5 days')
+                VALUES (
+                    %s, %s, 'ordered', %s, 'USD',
+                    now() - interval '1 day', now() + interval '12 days',
+                    'Планова дозакупівля капсули LOT 004 (Шеньчжень → Київ-Хаб)'
+                )
                 RETURNING id
                 """,
-                (sup_by_country[country], wh_id, po_total),
+                (sup_by_country["China"], wh_id, china_total),
             )
-            po_id = cur.fetchone()["id"]
-            for var_id, qty, cost_usd in lines:
+            po_ordered_id = cur.fetchone()["id"]
+            for var_id, qty, cost_usd in china_items:
                 cur.execute(
                     """
                     INSERT INTO purchase_order_items (
                         purchase_order_id, variant_id,
                         quantity_ordered, quantity_received, unit_cost_usd
                     )
-                    VALUES (%s, %s, %s, %s, %s)
+                    VALUES (%s, %s, %s, 0, %s)
                     """,
-                    (po_id, var_id, qty, qty, cost_usd),
+                    (po_ordered_id, var_id, qty, cost_usd),
                 )
 
-    # 2. Заповнюємо стартові переміщення Склад -> 4 простори CORPUS TERRAE
-    cur.execute("SELECT COUNT(*) AS cnt FROM stock_transfers")
-    if cur.fetchone()["cnt"] == 0:
-        featured = {"CT-TERR-M", "CT-CENE-M", "CT-BASL-M", "CT-SOLM-42"}
-        for variant in all_variants:
-            if variant["sku"] not in featured:
-                continue
-            for store_code in ("ST-KYIV", "ST-LVIV", "ST-ODESA", "ST-KHARKIV"):
-                qty = DEFAULT_CAPSULE_STOCK.get(store_code, 0)
-                if qty > 0 and store_code in loc_ids:
-                    cur.execute(
-                        """
-                        INSERT INTO stock_transfers (
-                            from_location_id, to_location_id, variant_id,
-                            quantity, status, received_at
-                        )
-                        VALUES (
-                            %s, %s, %s, %s, 'received', now() - interval '2 days'
-                        )
-                        """,
-                        (wh_id, loc_ids[store_code], variant["id"], qty),
+        if "Bangladesh" in sup_by_country and len(sample_vars) >= 4:
+            bd_items = [
+                (
+                    int(v["id"]),
+                    25,
+                    cost_by_sku.get(v["sku"], Decimal("58.00")),
+                )
+                for v in sample_vars[2:4]
+            ]
+            bd_total = sum((cost * qty for _, qty, cost in bd_items), Decimal("0.00"))
+            cur.execute(
+                """
+                INSERT INTO purchase_orders (
+                    supplier_id, destination_location_id, status,
+                    total_cost_usd, currency, ordered_at, expected_arrival_at, notes
+                )
+                VALUES (
+                    %s, %s, 'in_transit', %s, 'USD',
+                    now() - interval '6 days', now() + interval '5 days',
+                    'Контейнер у дорозі: вовна та денім (Дакка → Київ-Хаб)'
+                )
+                RETURNING id
+                """,
+                (sup_by_country["Bangladesh"], wh_id, bd_total),
+            )
+            po_transit_id = cur.fetchone()["id"]
+            for var_id, qty, cost_usd in bd_items:
+                cur.execute(
+                    """
+                    INSERT INTO purchase_order_items (
+                        purchase_order_id, variant_id,
+                        quantity_ordered, quantity_received, unit_cost_usd
                     )
+                    VALUES (%s, %s, %s, 0, %s)
+                    """,
+                    (po_transit_id, var_id, qty, cost_usd),
+                )
+
+    # 4. Забезпечуємо живі активні погрузки Склад -> Магазини (created / in_transit)
+    cur.execute(
+        """
+        SELECT COUNT(*) AS cnt
+        FROM stock_transfers
+        WHERE status IN ('created', 'in_transit')
+        """
+    )
+    if int(cur.fetchone()["cnt"]) == 0 and len(all_variants) >= 3:
+        active_transfers = [
+            (
+                "ST-KYIV",
+                all_variants[0]["id"],
+                8,
+                "created",
+                "2 days",
+                "Запланована погрузка у флагман Київ",
+            ),
+            (
+                "ST-LVIV",
+                all_variants[1]["id"],
+                6,
+                "in_transit",
+                "1 day",
+                "Авто в дорозі: поповнення розмірної сітки Львів",
+            ),
+            (
+                "ST-ODESA",
+                all_variants[2]["id"],
+                5,
+                "in_transit",
+                "2 days",
+                "Авто в дорозі: поповнення шоуруму Одеса",
+            ),
+        ]
+        for store_code, var_id, qty, st_status, eta_int, note in active_transfers:
+            if store_code not in loc_ids:
+                continue
+            cur.execute(
+                """
+                INSERT INTO stock_transfers (
+                    from_location_id, to_location_id, variant_id,
+                    quantity, status, created_at, expected_arrival_at, notes
+                )
+                VALUES (
+                    %s, %s, %s, %s, %s,
+                    now() - interval '4 hours', now() + %s::interval, %s
+                )
+                RETURNING id
+                """,
+                (wh_id, loc_ids[store_code], var_id, qty, st_status, eta_int, note),
+            )
+            act_tr_id = cur.fetchone()["id"]
+            cur.execute(
+                """
+                INSERT INTO stock_transfer_items (transfer_id, variant_id, quantity)
+                VALUES (%s, %s, %s)
+                ON CONFLICT (transfer_id, variant_id) DO NOTHING
+                """,
+                (act_tr_id, var_id, qty),
+            )
 
 
 def _sync_collections_and_lookbooks(
@@ -1526,6 +1713,11 @@ def init_db() -> None:
 
         # 8. Неруйнівно переводимо залишкові вбудовані шляхи .png на оптимізовані .webp
         _migrate_static_png_to_webp(cur)
+
+        # 9. Синхронізуємо Домен 2B (шаблони, DAM backfill, картки моделей, фулл-луки)
+        from db.seed_creative import seed_creative_domain
+
+        seed_creative_domain(cur)
 
 
 def restock_demo_gear() -> None:

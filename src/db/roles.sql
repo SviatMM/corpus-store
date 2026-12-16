@@ -23,9 +23,33 @@ GRANT USAGE ON SCHEMA public TO corpus_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO corpus_app;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO corpus_app;
 GRANT SELECT, INSERT, UPDATE, DELETE
-    ON TABLE lookbook_subjects, lookbook_subject_items TO corpus_app;
+    ON TABLE
+        lookbook_subjects,
+        lookbook_subject_items,
+        stock_transfer_items,
+        media_templates,
+        media_assets,
+        media_asset_sources,
+        brand_models,
+        model_reference_assets,
+        model_looks,
+        model_look_items,
+        media_production_briefs
+    TO corpus_app;
 GRANT USAGE, SELECT
-    ON SEQUENCE lookbook_subjects_id_seq, lookbook_subject_items_id_seq TO corpus_app;
+    ON SEQUENCE
+        lookbook_subjects_id_seq,
+        lookbook_subject_items_id_seq,
+        stock_transfer_items_id_seq,
+        media_templates_id_seq,
+        media_assets_id_seq,
+        media_asset_sources_id_seq,
+        brand_models_id_seq,
+        model_reference_assets_id_seq,
+        model_looks_id_seq,
+        model_look_items_id_seq,
+        media_production_briefs_id_seq
+    TO corpus_app;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public
     GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO corpus_app;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public
@@ -35,6 +59,19 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA public
 GRANT CONNECT ON DATABASE store_db TO corpus_readonly;
 GRANT USAGE ON SCHEMA public TO corpus_readonly;
 GRANT SELECT ON ALL TABLES IN SCHEMA public TO corpus_readonly;
-GRANT SELECT ON TABLE lookbook_subjects, lookbook_subject_items TO corpus_readonly;
+GRANT SELECT
+    ON TABLE
+        lookbook_subjects,
+        lookbook_subject_items,
+        stock_transfer_items,
+        media_templates,
+        media_assets,
+        media_asset_sources,
+        brand_models,
+        model_reference_assets,
+        model_looks,
+        model_look_items,
+        media_production_briefs
+    TO corpus_readonly;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public
     GRANT SELECT ON TABLES TO corpus_readonly;

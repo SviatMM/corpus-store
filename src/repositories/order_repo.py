@@ -24,6 +24,7 @@ from repositories.order_payment_repo import (
     settle_order_from_bank_webhook,
 )
 from repositories.order_queries_repo import (
+    find_order_for_tracking,
     get_order_for_bank_session,
     load_user_orders,
 )
@@ -39,6 +40,7 @@ __all__ = [
     "attach_bank_invoice",
     "cancel_order",
     "checkout_order",
+    "find_order_for_tracking",
     "format_order_header",
     "get_order_for_bank_session",
     "load_user_orders",

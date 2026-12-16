@@ -1,17 +1,19 @@
 /**
- * CORPUS TERRAE · Editorial Lookbook Mosaic, Interactive Layering Stage (LOT 005)
- * & Zara-Style "ОБРАЗ" (Shop the Look) Split-View.
+ * CORPUS TERRAE · Editorial Lookbook Mosaic, Collection Split-View,
+ * Sideways Campaign <-> Full-Height Portrait Carousel & Full-Height Lightbox.
  * Zero-XSS DOM construction via el(), textContent, replaceChildren & SVG icons.
  */
 
-import { createIcon } from "./icons.js";
+import { createIcon } from "./icons.js?v=20261215a";
 import {
+  copyShareUrl,
   el,
   formatQuickAddLabel,
   formatUAH,
   resolveProductImage,
   state,
-} from "./state.js";
+  withAssetVersion,
+} from "./state.js?v=20261215a";
 
 export const FALLBACK_LOOKBOOK_COLLECTION = [
   {
@@ -21,8 +23,9 @@ export const FALLBACK_LOOKBOOK_COLLECTION = [
     title: "TERRA ROSSA",
     subtitle: "3L Waxed Shell · Scoria Cargo · Cruda",
     image: "/static/assets/images/look-01-terra-rossa.webp",
-    collection_code: "LOT-004",
-    collection_title: "SUTURA",
+    collection_code: "LOT-001",
+    collection_title: "LOT 001 · SUTURA",
+    collection_slug: "lot-001-sutura",
     slugs: [
       "terroni-shell-anorak",
       "scoria-cargo-pants",
@@ -38,8 +41,9 @@ export const FALLBACK_LOOKBOOK_COLLECTION = [
     title: "NOCTIS",
     subtitle: "Cenere 800FP · Radix 35L",
     image: "/static/assets/images/look-02-noctis-flash.webp",
-    collection_code: "LOT-004",
-    collection_title: "SUTURA",
+    collection_code: "LOT-001",
+    collection_title: "LOT 001 · SUTURA",
+    collection_slug: "lot-001-sutura",
     slugs: ["cenere-down-parka", "radix-35l-pack"],
     subjects: [],
   },
@@ -50,56 +54,68 @@ export const FALLBACK_LOOKBOOK_COLLECTION = [
     title: "CAM 08/09",
     subtitle: "Specimen 3M · Nightwalk",
     image: "/static/assets/images/look-03-trailcam.webp",
-    collection_code: "LOT-004",
-    collection_title: "SUTURA",
-    slugs: ["specimen-reflect-shell", "nightwalk-tech-pants", "stratum-rib-hood"],
+    collection_code: "LOT-001",
+    collection_title: "LOT 001 · SUTURA",
+    collection_slug: "lot-001-sutura",
+    slugs: ["specimen-reflect-shell", "nightwalk-tech-pants"],
     subjects: [],
   },
   {
     id: "look-04",
     index: "04",
-    code: "RIDGE",
-    title: "RIDGE",
-    subtitle: "Oxidized Knit · Basalt 14oz · Solum",
-    image: "/static/assets/images/look-04-ridge-2004.webp",
-    collection_code: "LOT-004",
-    collection_title: "SUTURA",
+    code: "EQUUS NIGHT",
+    title: "EQUUS NIGHT",
+    subtitle: "Calce Light Shell · Alabaster Ripstop · Nivis Hood",
+    image: "/static/assets/images/look-07-equus-night.webp",
+    collection_code: "LOT-001",
+    collection_title: "LOT 001 · SUTURA",
+    collection_slug: "lot-001-sutura",
     slugs: [
-      "oxidized-knit-longsleeve",
-      "basalt-wide-zip-denim",
-      "terra-messenger-bag",
-      "solum-lug-boots",
+      "calce-light-shell",
+      "alabaster-ripstop-pants",
+      "nivis-light-hood",
+      "trail-tactile-gloves",
+      "solum-trail-low",
     ],
     subjects: [],
   },
   {
     id: "look-05",
     index: "05",
-    code: "LIMESTONE",
-    title: "LIMESTONE",
-    subtitle: "Raw Rib Linen · Scoria · Solum",
-    image: "/static/assets/images/look-05-limestone.webp",
-    collection_code: "LOT-004",
-    collection_title: "SUTURA",
-    slugs: ["raw-rib-tank", "scoria-cargo-pants", "solum-lug-boots"],
+    code: "HELI CAMP",
+    title: "HELI CAMP",
+    subtitle: "Magma 800 Down · Bivouac Primaloft · Talus 3L Mittens",
+    image: "/static/assets/images/look-08-heli-camp.webp",
+    collection_code: "LOT-001",
+    collection_title: "LOT 001 · SUTURA",
+    collection_slug: "lot-001-sutura",
+    slugs: [
+      "magma-800-down-jacket",
+      "bivouac-primaloft-pants",
+      "ridge-ribbed-beanie",
+      "talus-3l-mittens",
+      "glacier-vibram-boots",
+    ],
     subjects: [],
   },
   {
     id: "look-06",
     index: "06",
-    code: "ATELIER",
-    title: "ATELIER",
-    subtitle: "Dry Wool · Pinstripe · Basalt",
-    image: "/static/assets/images/look-06-atelier-flash.webp",
-    collection_code: "LOT-004",
-    collection_title: "SUTURA",
+    code: "COULOIR MIST",
+    title: "COULOIR MIST",
+    subtitle: "Couloir 3L Pro · Piste 3L Bib · Ridge 28L",
+    image: "/static/assets/images/look-09-couloir-mist.webp",
+    collection_code: "LOT-001",
+    collection_title: "LOT 001 · SUTURA",
+    collection_slug: "lot-001-sutura",
     slugs: [
-      "archivio-tailored-coat",
-      "oxidized-knit-longsleeve",
-      "raw-rib-tank",
-      "pinstripe-wide-trousers",
-      "basalt-wide-zip-denim",
-      "solum-lug-boots",
+      "couloir-3l-pro-shell",
+      "piste-3l-bib",
+      "vertex-alpine-helmet",
+      "sutura-frost-goggles",
+      "ridge-28l-ski-pack",
+      "talus-3l-mittens",
+      "glacier-vibram-boots",
     ],
     subjects: [],
   },
@@ -107,45 +123,10 @@ export const FALLBACK_LOOKBOOK_COLLECTION = [
 
 export const LOOKBOOK_COLLECTION = FALLBACK_LOOKBOOK_COLLECTION;
 
-const LAYER_BUCKETS = [
-  {
-    id: "base",
-    index: "01",
-    title: "BASE LAYER",
-    subtitle: "Базовий шар до тіла",
-    groups: new Set(["base"]),
-  },
-  {
-    id: "mid",
-    index: "02",
-    title: "MID LAYER",
-    subtitle: "Утеплення та середній шар",
-    groups: new Set(["mid"]),
-  },
-  {
-    id: "outer",
-    index: "03",
-    title: "OUTER & SHELL",
-    subtitle: "Мембрана та зовнішня оболонка",
-    groups: new Set(["shell", "insulation"]),
-  },
-  {
-    id: "gear",
-    index: "04",
-    title: "HEAD, HANDS, FOOTWEAR & GEAR",
-    subtitle: "Взуття, захист та спорядження",
-    groups: new Set(["footwear", "accessories"]),
-  },
-];
-
-const LAYER_GROUP_LABELS = {
-  base: "BASE",
-  mid: "MID",
-  shell: "SHELL",
-  insulation: "INSULATION",
-  footwear: "FOOTWEAR",
-  accessories: "GEAR",
-};
+let actions = null;
+let activeCarousel = null;
+let lightboxState = null;
+let activeLookRecord = null;
 
 function getActiveLookbooks() {
   if (Array.isArray(state.lookbooks) && state.lookbooks.length > 0) {
@@ -156,6 +137,7 @@ function getActiveLookbooks() {
       title: item.title || item.code || `LOOK ${idx + 1}`,
       subtitle: item.subtitle || "",
       image: item.image_url || item.image || "/static/assets/images/look-01-terra-rossa.webp",
+      collection_id: item.collection_id ?? null,
       collection_code: item.collection_code || "",
       collection_title: item.collection_title || "",
       collection_slug: item.collection_slug || "",
@@ -166,15 +148,305 @@ function getActiveLookbooks() {
   return FALLBACK_LOOKBOOK_COLLECTION;
 }
 
-let actions = null;
+export function findLookByCodeOrId(codeOrId) {
+  const clean = String(codeOrId || "").trim().toLowerCase();
+  if (!clean) return null;
+  const lookbooks = getActiveLookbooks();
+  return (
+    lookbooks.find(
+      (l) =>
+        String(l.code || "").trim().toLowerCase() === clean ||
+        String(l.id || "").trim().toLowerCase() === clean ||
+        String(l.title || "").trim().toLowerCase() === clean,
+    ) || null
+  );
+}
+
+export function getLookShareCode(lookId) {
+  const lookbooks = getActiveLookbooks();
+  const found = lookbooks.find((l) => String(l.id) === String(lookId));
+  return found ? String(found.code || found.id || "").trim() : "";
+}
+
+function findCollectionMeta(look) {
+  const cols = Array.isArray(state.collections) ? state.collections : [];
+  return (
+    cols.find(
+      (c) =>
+        (look.collection_id && Number(c.id) === Number(look.collection_id)) ||
+        (look.collection_slug && c.slug === look.collection_slug) ||
+        (look.collection_code && c.code === look.collection_code),
+    ) || null
+  );
+}
+
+function isSameCollection(a, b) {
+  if (a.collection_id && b.collection_id) {
+    return Number(a.collection_id) === Number(b.collection_id);
+  }
+  if (a.collection_slug && b.collection_slug) {
+    return a.collection_slug === b.collection_slug;
+  }
+  if (a.collection_code && b.collection_code) {
+    return a.collection_code === b.collection_code;
+  }
+  return false;
+}
+
+function formatCollectionLabel(look) {
+  if (look.collection_code && look.collection_title) {
+    const titleUpper = look.collection_title.toUpperCase();
+    const codeNorm = look.collection_code.replace("-", " ").toUpperCase();
+    if (titleUpper.includes(codeNorm) || titleUpper.includes(look.collection_code.toUpperCase())) {
+      return look.collection_title;
+    }
+    return `${look.collection_code} · ${look.collection_title}`;
+  }
+  return look.collection_title || look.collection_code || "LOT 001 · SUTURA";
+}
+
+function formatModelLine(model) {
+  if (!model || !model.display_name) return "";
+  const parts = [`Модель: ${model.display_name}`];
+  if (model.height_cm) {
+    parts.push(`${model.height_cm} см`);
+  }
+  return parts.join(" · ");
+}
+
+export function closeLookLightbox() {
+  const box = document.getElementById("look-lightbox");
+  if (!box || box.hidden) {
+    lightboxState = null;
+    return false;
+  }
+  box.classList.remove("is-open");
+  box.hidden = true;
+  box.replaceChildren();
+  lightboxState = null;
+  return true;
+}
+
+function renderLookLightbox() {
+  const box = document.getElementById("look-lightbox");
+  if (!box || !lightboxState) return;
+
+  const { slides, index, onSyncIndex } = lightboxState;
+  const slide = slides[index] || slides[0];
+  if (!slide) {
+    closeLookLightbox();
+    return;
+  }
+
+  const counterText = `${String(index + 1).padStart(2, "0")} / ${String(slides.length).padStart(2, "0")}`;
+  const headingParts = [slide.shortLabel];
+  if (slide.title) headingParts.push(slide.title);
+
+  const stepLightbox = (delta) => {
+    const next = index + delta;
+    if (next < 0 || next >= slides.length) return;
+    lightboxState.index = next;
+    if (typeof onSyncIndex === "function") onSyncIndex(next);
+    renderLookLightbox();
+  };
+
+  const closeBtn = el(
+    "button",
+    {
+      className: "look-lightbox__close",
+      attrs: { type: "button", "aria-label": "Закрити перегляд фото" },
+      on: { click: () => closeLookLightbox() },
+    },
+    [el("span", { className: "micro-label", text: "Закрити" }), createIcon("close", 15)],
+  );
+
+  const topBar = el("div", { className: "look-lightbox__top" }, [
+    el("div", { className: "look-lightbox__meta" }, [
+      el("span", { className: "look-lightbox__counter tabular-nums", text: counterText }),
+      el("span", { className: "look-lightbox__title", text: headingParts.join(" · ") }),
+    ]),
+    closeBtn,
+  ]);
+
+  const imgEl = createSafeImage(
+    slide.src,
+    slide.alt,
+    "look-lightbox__img",
+    slide.code,
+    slide.title,
+  );
+
+  const stageChildren = [];
+  if (slides.length > 1) {
+    stageChildren.push(
+      el(
+        "button",
+        {
+          className: "look-lightbox__arrow look-lightbox__arrow--prev",
+          attrs: {
+            type: "button",
+            disabled: index === 0,
+            "aria-label": "Попереднє фото",
+          },
+          on: {
+            click: (evt) => {
+              evt.stopPropagation();
+              stepLightbox(-1);
+            },
+          },
+        },
+        [createIcon("chevron-left", 18)],
+      ),
+    );
+  }
+
+  stageChildren.push(el("div", { className: "look-lightbox__frame" }, [imgEl]));
+
+  if (slides.length > 1) {
+    stageChildren.push(
+      el(
+        "button",
+        {
+          className: "look-lightbox__arrow look-lightbox__arrow--next",
+          attrs: {
+            type: "button",
+            disabled: index === slides.length - 1,
+            "aria-label": "Наступне фото",
+          },
+          on: {
+            click: (evt) => {
+              evt.stopPropagation();
+              stepLightbox(1);
+            },
+          },
+        },
+        [createIcon("chevron-right", 18)],
+      ),
+    );
+  }
+
+  let pointerStartX = null;
+  let pointerStartY = null;
+  const stageEl = el(
+    "div",
+    {
+      className: "look-lightbox__stage",
+      on: {
+        click: (evt) => {
+          if (evt.target === stageEl) closeLookLightbox();
+        },
+        pointerdown: (evt) => {
+          if (evt.target.closest("button")) return;
+          pointerStartX = evt.clientX;
+          pointerStartY = evt.clientY;
+        },
+        pointerup: (evt) => {
+          if (pointerStartX === null || pointerStartY === null) return;
+          const dx = evt.clientX - pointerStartX;
+          const dy = evt.clientY - pointerStartY;
+          pointerStartX = null;
+          pointerStartY = null;
+          if (slides.length > 1 && Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) {
+            stepLightbox(dx < 0 ? 1 : -1);
+          }
+        },
+        pointercancel: () => {
+          pointerStartX = null;
+          pointerStartY = null;
+        },
+      },
+    },
+    stageChildren,
+  );
+
+  const bottomChildren = [];
+  if (slides.length > 1) {
+    const tabs = el(
+      "div",
+      { className: "look-lightbox__tabs" },
+      slides.map((item, idx) =>
+        el("button", {
+          className: `look-slide-tab${idx === index ? " is-active" : ""}`,
+          text: item.tabLabel,
+          attrs: { type: "button", "aria-pressed": String(idx === index) },
+          on: {
+            click: () => {
+              if (idx === index) return;
+              lightboxState.index = idx;
+              if (typeof onSyncIndex === "function") onSyncIndex(idx);
+              renderLookLightbox();
+            },
+          },
+        }),
+      ),
+    );
+    bottomChildren.push(tabs);
+  }
+  if (slide.modelLine) {
+    bottomChildren.push(
+      el("span", { className: "look-lightbox__model" }, [
+        createIcon("user", 12),
+        el("span", { text: slide.modelLine }),
+      ]),
+    );
+  }
+
+  const bottomBar = bottomChildren.length
+    ? el("div", { className: "look-lightbox__bottom" }, bottomChildren)
+    : null;
+
+  box.replaceChildren(topBar, stageEl, ...(bottomBar ? [bottomBar] : []));
+  box.hidden = false;
+  box.classList.add("is-open");
+}
+
+function openLookLightbox(slides, startIndex, onSyncIndex) {
+  if (!Array.isArray(slides) || !slides.length) return;
+  const safeIndex = Math.max(0, Math.min(slides.length - 1, Number(startIndex || 0)));
+  lightboxState = { slides, index: safeIndex, onSyncIndex };
+  renderLookLightbox();
+}
 
 export function initLookbook(appActions) {
   actions = appActions;
   document.getElementById("btn-close-look")?.addEventListener("click", () => {
+    closeLookLightbox();
     actions.closeAllOverlays();
   });
   document.getElementById("btn-back-look")?.addEventListener("click", () => {
+    closeLookLightbox();
     actions.popOverlay();
+  });
+  document.getElementById("btn-share-look")?.addEventListener("click", () => {
+    const code = activeLookRecord?.code || getLookShareCode(state.activeLookId);
+    if (!code) return;
+    const shareUrl = `${window.location.origin}${window.location.pathname}?look=${encodeURIComponent(code)}`;
+    copyShareUrl(shareUrl, "Посилання на образ скопійовано");
+  });
+
+  window.addEventListener("keydown", (evt) => {
+    if (state.activeOverlay !== "look") return;
+    if (evt.key !== "ArrowLeft" && evt.key !== "ArrowRight") return;
+    const tag = evt.target?.tagName?.toLowerCase();
+    if (tag === "input" || tag === "textarea" || tag === "select") return;
+
+    const delta = evt.key === "ArrowRight" ? 1 : -1;
+    if (lightboxState && lightboxState.slides.length > 1) {
+      const next = lightboxState.index + delta;
+      if (next >= 0 && next < lightboxState.slides.length) {
+        evt.preventDefault();
+        lightboxState.index = next;
+        if (typeof lightboxState.onSyncIndex === "function") {
+          lightboxState.onSyncIndex(next);
+        }
+        renderLookLightbox();
+      }
+      return;
+    }
+
+    if (activeCarousel && activeCarousel.step(delta)) {
+      evt.preventDefault();
+    }
   });
 }
 
@@ -189,7 +461,7 @@ function createPendingPlate(code, title, hint) {
 function createSafeImage(src, alt, className, fallbackCode, fallbackTitle) {
   const img = el("img", {
     className,
-    attrs: { src, alt, loading: "lazy", decoding: "async" },
+    attrs: { src: withAssetVersion(src), alt, loading: "lazy", decoding: "async" },
   });
   img.addEventListener("error", () => {
     const parent = img.parentElement;
@@ -202,190 +474,42 @@ function createSafeImage(src, alt, className, fallbackCode, fallbackTitle) {
   return img;
 }
 
-function syncViewportOrientation(img, viewportEl) {
-  const apply = () => {
-    if (!img.naturalWidth || !img.naturalHeight) return;
-    const isLandscape = img.naturalWidth > img.naturalHeight * 1.05;
-    viewportEl.classList.toggle("is-landscape", isLandscape);
-  };
-  if (img.complete) {
-    apply();
-  } else {
-    img.addEventListener("load", apply, { once: true });
-  }
-}
-
-function prefersReducedMotion() {
-  return (
-    typeof window !== "undefined" &&
-    typeof window.matchMedia === "function" &&
-    window.matchMedia("(prefers-reduced-motion: reduce)").matches
-  );
-}
-
-function triggerEditorialFlash(flashEl, onComplete) {
-  if (!flashEl || prefersReducedMotion()) {
-    onComplete();
-    return;
-  }
-  flashEl.classList.remove("is-flashing");
-  // Force style flush so repeated clicks replay flash animation cleanly.
-  void flashEl.offsetWidth;
-  flashEl.classList.add("is-flashing");
-  window.setTimeout(() => {
-    onComplete();
-    window.setTimeout(() => {
-      flashEl.classList.remove("is-flashing");
-    }, 180);
-  }, 190);
-}
-
-function findProductsBySlugs(slugs) {
-  const pool = state.allProducts.length ? state.allProducts : state.products;
-  const bySlug = new Map(pool.map((p) => [p.slug, p]));
-  return slugs.map((slug) => bySlug.get(slug)).filter(Boolean);
-}
-
 function getCapsuleProducts() {
   return state.allProducts.length ? state.allProducts : state.products;
 }
 
-function resolveItemPrice(item, selectedVariant) {
-  if (
-    selectedVariant &&
-    selectedVariant.price_override !== null &&
-    selectedVariant.price_override !== undefined
-  ) {
-    return Number(selectedVariant.price_override);
-  }
-  return Number(item.price || 0);
+function findProductsBySlugs(slugs) {
+  const pool = getCapsuleProducts();
+  const bySlug = new Map(pool.map((p) => [p.slug, p]));
+  return slugs.map((slug) => bySlug.get(slug)).filter(Boolean);
 }
 
-function pickDefaultVariant(item) {
-  const variants = Array.isArray(item.variants) ? item.variants : [];
-  if (!variants.length) return null;
-  const inStock = variants.filter((v) => Number(v.available_qty || 0) > 0);
-  const noteLower = String(item.layer_note || "").toLowerCase();
-  if (noteLower && inStock.length > 1) {
-    const colorMatched = inStock.find(
-      (v) => v.color && noteLower.includes(String(v.color).toLowerCase()),
-    );
-    if (colorMatched) return colorMatched;
+function resolveSubjectProducts(subject) {
+  const items = Array.isArray(subject?.items) ? subject.items : [];
+  const pool = getCapsuleProducts();
+  const bySlug = new Map(pool.map((p) => [p.slug, p]));
+  const byId = new Map(pool.map((p) => [Number(p.id), p]));
+  const seen = new Set();
+  const resolved = [];
+
+  for (const item of items) {
+    const matched = bySlug.get(item.product_slug) || byId.get(Number(item.product_id));
+    const prod = matched || {
+      id: item.product_id,
+      slug: item.product_slug,
+      name: item.product_name,
+      primary_image: item.image_url,
+      variants: (item.variants || []).map((v) => ({
+        ...v,
+        price: v.price_override ?? item.price,
+        total_available_qty: v.available_qty,
+      })),
+    };
+    if (!prod || seen.has(Number(prod.id))) continue;
+    seen.add(Number(prod.id));
+    resolved.push(prod);
   }
-  return inStock[0] || variants[0];
-}
-
-function buildInteractiveStageViewport(look, { onSelectSubject, isLandscapeHint = false }) {
-  const displayLabel = look.title || look.code;
-  const img = createSafeImage(
-    look.image,
-    `${look.index} · ${displayLabel}`,
-    "look-stage__img",
-    `ОБРАЗ ${look.index}`,
-    displayLabel,
-  );
-  const vignette = el("div", { className: "look-stage__vignette", attrs: { "aria-hidden": "true" } });
-  const flashEl = el("div", { className: "look-stage__flash", attrs: { "aria-hidden": "true" } });
-  const badge = el("div", { className: "look-stage__badge" }, [
-    createIcon("layers", 12),
-    el("span", {
-      text: `${look.collection_code || "LOT-005"} · ${look.subjects.length} ПЕРСОНАЖ`,
-    }),
-  ]);
-
-  const viewport = el(
-    "div",
-    {
-      className: `look-stage__viewport${isLandscapeHint ? " is-landscape" : ""}`,
-      on: {
-        click: () => {
-          const primary = look.subjects[0] || null;
-          triggerEditorialFlash(flashEl, () => {
-            onSelectSubject(primary ? primary.id : null);
-          });
-        },
-      },
-    },
-    [img, vignette, badge, flashEl],
-  );
-  syncViewportOrientation(img, viewport);
-
-  const resetZoom = () => {
-    viewport.classList.remove("is-zoomed");
-    img.style.transform = "scale(1)";
-  };
-
-  look.subjects.forEach((subject, sIdx) => {
-    const xPct = Math.max(4, Math.min(96, Number(subject.hotspot_x ?? 50)));
-    const yPct = Math.max(6, Math.min(94, Number(subject.hotspot_y ?? 50)));
-    const zoom = Math.max(1.05, Math.min(2.4, Number(subject.zoom_scale ?? 1.4)));
-    const itemCount = Array.isArray(subject.items) ? subject.items.length : 0;
-
-    let alignCls = "";
-    if (yPct >= 66) {
-      alignCls = " look-hotspot--align-top";
-    } else if (xPct >= 54) {
-      alignCls = " look-hotspot--align-left";
-    }
-
-    const hotspotBtn = el(
-      "button",
-      {
-        className: `look-hotspot${alignCls}`,
-        attrs: {
-          type: "button",
-          "aria-label": `Пошаровий розбір: ${subject.title} (${itemCount} шарів)`,
-        },
-      },
-      [
-        el("span", { className: "look-hotspot__pulse", attrs: { "aria-hidden": "true" } }),
-        el("span", { className: "look-hotspot__core", attrs: { "aria-hidden": "true" } }, [
-          el("span", { className: "look-hotspot__dot" }),
-        ]),
-        el("span", { className: "look-hotspot__tag" }, [
-          el("span", {
-            className: "look-hotspot__code",
-            text: `SUBJECT ${String(sIdx + 1).padStart(2, "0")} · ${subject.code}`,
-          }),
-          el("span", { className: "look-hotspot__title", text: subject.title }),
-          el("span", { className: "look-hotspot__cta" }, [
-            el("span", { text: `${itemCount} ШАРІВ · РОЗБІР` }),
-            createIcon("arrow-right", 11),
-          ]),
-        ]),
-      ],
-    );
-
-    hotspotBtn.style.left = `${xPct}%`;
-    hotspotBtn.style.top = `${yPct}%`;
-
-    const activateZoom = () => {
-      viewport.classList.add("is-zoomed");
-      hotspotBtn.classList.add("is-active");
-      img.style.transformOrigin = `${xPct}% ${yPct}%`;
-      img.style.transform = `scale(${zoom})`;
-    };
-
-    const deactivateZoom = () => {
-      hotspotBtn.classList.remove("is-active");
-      resetZoom();
-    };
-
-    hotspotBtn.addEventListener("pointerenter", activateZoom);
-    hotspotBtn.addEventListener("focus", activateZoom);
-    hotspotBtn.addEventListener("pointerleave", deactivateZoom);
-    hotspotBtn.addEventListener("blur", deactivateZoom);
-    hotspotBtn.addEventListener("click", (evt) => {
-      evt.stopPropagation();
-      triggerEditorialFlash(flashEl, () => {
-        onSelectSubject(subject.id);
-      });
-    });
-
-    viewport.appendChild(hotspotBtn);
-  });
-
-  return viewport;
+  return resolved;
 }
 
 function buildZaraStudioTile(product) {
@@ -408,7 +532,7 @@ function buildZaraStudioTile(product) {
         resolveProductImage(product),
         product.name,
         "zara-tile__img",
-        product.safety_cert || "LOT 004",
+        product.safety_cert || "LOT 001",
         product.name,
       ),
     ],
@@ -436,24 +560,28 @@ function buildZaraStudioTile(product) {
     sizesRow.appendChild(btn);
   });
 
-  const plusBtn = el("button", {
-    className: "zara-tile__plus",
-    attrs: {
-      type: "button",
-      "aria-label": `Швидко додати ${product.name}`,
-    },
-    on: {
-      click: (evt) => {
-        evt.stopPropagation();
-        if (variants.length === 1 && Number(variants[0].total_available_qty || 0) > 0) {
-          actions.quickAddVariant(variants[0], plusBtn);
-          return;
-        }
-        const open = sizesRow.classList.toggle("is-open");
-        plusBtn.classList.toggle("is-open", open);
+  const plusBtn = el(
+    "button",
+    {
+      className: "zara-tile__plus",
+      attrs: {
+        type: "button",
+        "aria-label": `Швидко додати ${product.name}`,
+      },
+      on: {
+        click: (evt) => {
+          evt.stopPropagation();
+          if (variants.length === 1 && Number(variants[0].total_available_qty || 0) > 0) {
+            actions.quickAddVariant(variants[0], plusBtn);
+            return;
+          }
+          const open = sizesRow.classList.toggle("is-open");
+          plusBtn.classList.toggle("is-open", open);
+        },
       },
     },
-  }, [createIcon("plus", 14)]);
+    [createIcon("plus", 14)],
+  );
 
   return el("article", { className: "zara-tile" }, [
     mediaWrap,
@@ -472,562 +600,581 @@ function buildZaraStudioTile(product) {
   ]);
 }
 
+function formatCollectionRecordLabel(col) {
+  if (!col) return "";
+  if (col.code && col.title) {
+    const titleUpper = String(col.title).toUpperCase();
+    const codeNorm = String(col.code).replace("-", " ").toUpperCase();
+    if (titleUpper.includes(codeNorm) || titleUpper.includes(String(col.code).toUpperCase())) {
+      return col.title;
+    }
+    return `${col.code} · ${col.title}`;
+  }
+  return col.title || col.code || "";
+}
+
+function formatLookbookCountLabel(count) {
+  const safe = Math.max(0, Number(count || 0));
+  const padded = String(safe).padStart(2, "0");
+  const mod10 = safe % 10;
+  const mod100 = safe % 100;
+  let word = "ОБРАЗІВ";
+  if (mod10 === 1 && mod100 !== 11) {
+    word = "ОБРАЗ";
+  } else if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) {
+    word = "ОБРАЗИ";
+  }
+  return `LOOKBOOK · ${padded} ${word}`;
+}
+
+export function updateArchiveOpenerMeta() {
+  const lookbooks = getActiveLookbooks();
+  const cols = Array.isArray(state.collections) ? state.collections : [];
+  const activeCol =
+    state.activeCollection && state.activeCollection !== "Усі"
+      ? cols.find(
+          (c) =>
+            (c.slug || c.code || String(c.id)) === state.activeCollection,
+        ) || null
+      : cols[0] || null;
+
+  const colLabel =
+    formatCollectionRecordLabel(activeCol) ||
+    (lookbooks[0] ? formatCollectionLabel(lookbooks[0]) : "") ||
+    "LOT 001 · SUTURA";
+
+  const openerEl = document.getElementById("archive-opener");
+  if (openerEl) {
+    openerEl.setAttribute("aria-label", colLabel);
+  }
+  const colLabelEl = document.getElementById("opener-collection-label");
+  if (colLabelEl) {
+    colLabelEl.textContent = colLabel;
+  }
+  const countEl = document.getElementById("opener-lookbook-count");
+  if (countEl) {
+    countEl.textContent = formatLookbookCountLabel(lookbooks.length);
+  }
+}
+
 export function renderLookbookMosaic() {
   const container = document.getElementById("lookbook-mosaic");
+  updateArchiveOpenerMeta();
   if (!container) return;
 
   const lookbooks = getActiveLookbooks();
-  const interactiveLooks = lookbooks.filter((l) => l.subjects && l.subjects.length > 0);
-  const classicLooks = lookbooks.filter((l) => !l.subjects || l.subjects.length === 0);
-
   const frag = document.createDocumentFragment();
 
-  // 1. Featured LOT 005 · BASALT Interactive Layering Showcase
-  if (interactiveLooks.length > 0) {
-    frag.appendChild(
-      el("div", { className: "look-section-divider" }, [
-        el("div", { className: "look-section-divider__left" }, [
-          el("span", { className: "micro-label", text: "LOT 005 · BASALT · НОВИЙ ДРОП" }),
-          el("h3", {
-            className: "look-section-divider__title",
-            text: "Інтерактивний пошаровий Lookbook",
-          }),
-        ]),
-        el("span", { className: "look-section-divider__hint" }, [
-          createIcon("crosshair", 13),
+  // Unified 6-Plate Editorial Mosaic for LOT 001 · SUTURA (zero hotspots, zero hover zoom, zero flash)
+  lookbooks.forEach((look, idx) => {
+    const primarySubject = Array.isArray(look.subjects) ? look.subjects[0] || null : null;
+    const itemCount = primarySubject
+      ? (primarySubject.items || []).length
+      : findProductsBySlugs(look.slugs).length || look.slugs.length;
+    const layoutSlot = String((idx % 6) + 1).padStart(2, "0");
+    const displayLabel = look.title || look.code;
+
+    const frame = el("div", { className: "look-plate__frame" }, [
+      createSafeImage(
+        look.image,
+        `${look.index} · ${displayLabel}`,
+        "look-plate__img",
+        `ОБРАЗ ${look.index}`,
+        displayLabel,
+      ),
+    ]);
+
+    const card = el(
+      "button",
+      {
+        className: `look-plate look-plate--${layoutSlot}`,
+        attrs: {
+          type: "button",
+          "aria-label": `Відкрити колекцію та образ ${displayLabel}`,
+        },
+        on: {
+          click: () => actions.openLookOverlay(look.id, primarySubject ? primarySubject.id : null),
+        },
+      },
+      [
+        frame,
+        el("div", { className: "look-plate__meta" }, [
           el("span", {
-            text: "Наведіть на мітку для наближення · Клікніть для пошарового розбору",
+            className: "look-plate__title",
+            text: `${look.index} — ${displayLabel}`,
+          }),
+          el("span", {
+            className: "look-plate__count",
+            text: look.collection_code
+              ? `${look.collection_code} · ${itemCount} реч.`
+              : `${itemCount} реч.`,
           }),
         ]),
-      ]),
+      ],
     );
-
-    interactiveLooks.forEach((look, idx) => {
-      const displayLabel = look.title || look.code;
-      const isWideThird = interactiveLooks.length % 2 === 1 && idx === interactiveLooks.length - 1;
-      const totalItems = look.subjects.reduce(
-        (sum, sub) => sum + (Array.isArray(sub.items) ? sub.items.length : 0),
-        0,
-      );
-
-      const viewport = buildInteractiveStageViewport(look, {
-        isLandscapeHint: isWideThird,
-        onSelectSubject: (subjectId) => {
-          actions.openLookOverlay(look.id, subjectId);
-        },
-      });
-
-      const primarySubjectId = look.subjects[0]?.id ?? null;
-      const stageCard = el(
-        "article",
-        { className: `look-stage${isWideThird ? " look-stage--wide" : ""}` },
-        [
-          viewport,
-          el("div", { className: "look-stage__footer" }, [
-            el("div", { className: "look-stage__info" }, [
-              el("button", {
-                className: "look-stage__title-btn",
-                text: `${look.index} — ${displayLabel}`,
-                attrs: { type: "button" },
-                on: { click: () => actions.openLookOverlay(look.id, primarySubjectId) },
-              }),
-              el("span", {
-                className: "look-stage__sub",
-                text: look.subtitle || `${look.collection_code} · ${totalItems} шарів`,
-              }),
-            ]),
-            el(
-              "button",
-              {
-                className: "look-stage__open-btn",
-                attrs: { type: "button" },
-                on: { click: () => actions.openLookOverlay(look.id, primarySubjectId) },
-              },
-              [
-                createIcon("layers", 13),
-                el("span", { text: `Розбір (${totalItems})` }),
-              ],
-            ),
-          ]),
-        ],
-      );
-      frag.appendChild(stageCard);
-    });
-  }
-
-  // 2. Classic Archival Lookbook Mosaic (LOT 004 · SUTURA)
-  if (classicLooks.length > 0) {
-    if (interactiveLooks.length > 0) {
-      frag.appendChild(
-        el("div", { className: "look-section-divider look-section-divider--archive" }, [
-          el("div", { className: "look-section-divider__left" }, [
-            el("span", { className: "micro-label", text: "LOT 004 · SUTURA" }),
-            el("h3", {
-              className: "look-section-divider__title",
-              text: "Архівні образи",
-            }),
-          ]),
-          el("span", {
-            className: "look-section-divider__hint",
-            text: `${classicLooks.length} ОБРАЗІВ · SHOP THE LOOK`,
-          }),
-        ]),
-      );
-    }
-
-    classicLooks.forEach((look, idx) => {
-      const matched = findProductsBySlugs(look.slugs);
-      const itemCount = matched.length || look.slugs.length;
-      const layoutSlot = String((idx % 6) + 1).padStart(2, "0");
-      const displayLabel = look.title || look.code;
-
-      const frame = el("div", { className: "look-plate__frame" }, [
-        createSafeImage(
-          look.image,
-          `${look.index} · ${displayLabel}`,
-          "look-plate__img",
-          `ОБРАЗ ${look.index}`,
-          displayLabel,
-        ),
-      ]);
-
-      const card = el(
-        "button",
-        {
-          className: `look-plate look-plate--${layoutSlot}`,
-          attrs: { type: "button", "aria-label": `Відкрити образ ${displayLabel}` },
-          on: { click: () => actions.openLookOverlay(look.id, null) },
-        },
-        [
-          frame,
-          el("div", { className: "look-plate__meta" }, [
-            el("span", {
-              className: "look-plate__title",
-              text: `${look.index} — ${displayLabel}`,
-            }),
-            el("span", {
-              className: "look-plate__count",
-              text: look.collection_code
-                ? `${look.collection_code} · ${itemCount} реч.`
-                : `${itemCount} реч.`,
-            }),
-          ]),
-        ],
-      );
-      frag.appendChild(card);
-    });
-  }
+    frag.appendChild(card);
+  });
 
   container.replaceChildren(frag);
 }
 
-function buildLayerItemCard(item, selectedMap, onSelectionChange) {
-  const variants = Array.isArray(item.variants) ? item.variants : [];
-  let activeVariant = selectedMap.get(item.id) || pickDefaultVariant(item);
-  if (activeVariant) selectedMap.set(item.id, activeVariant);
+function buildLookSlides(look, activeSubject) {
+  const displayLabel = look.title || look.code;
+  const subjects = Array.isArray(look.subjects) ? look.subjects : [];
+  const primarySubject = activeSubject || subjects[0] || null;
 
-  const openProduct = () => {
-    actions.openProductModal(item.product_id, activeVariant ? activeVariant.id : null);
-  };
-
-  const priceEl = el("span", {
-    className: "layer-card__price",
-    text: formatUAH(resolveItemPrice(item, activeVariant)),
-  });
-
-  const stockEl = el("span", { className: "layer-card__stock" });
-
-  const addBtn = el(
-    "button",
+  // Slide 0 is ALWAYS the exact same designer/campaign photo clicked on the homepage.
+  const slides = [
     {
-      className: "layer-add-btn",
-      attrs: { type: "button" },
-      on: {
-        click: () => {
-          if (!activeVariant) return;
-          actions.quickAddVariant(
-            {
-              ...activeVariant,
-              total_available_qty: activeVariant.available_qty,
-            },
-            addBtn,
-          );
-        },
-      },
+      type: "campaign",
+      src: look.image,
+      alt: `${look.index} · ${displayLabel}`,
+      tabLabel: "01 Кампейн",
+      shortLabel: "Кампейн",
+      code: `ОБРАЗ ${look.index}`,
+      title: displayLabel,
+      subtitle: look.subtitle || "",
+      subject: primarySubject,
+      modelLine: primarySubject ? formatModelLine(primarySubject.model) : "",
     },
-    [createIcon("plus", 12), el("span", { text: "В кошик" })],
-  );
+  ];
 
-  const syncVariantUI = () => {
-    const avail = activeVariant ? Number(activeVariant.available_qty || 0) : 0;
-    priceEl.textContent = formatUAH(resolveItemPrice(item, activeVariant));
-    stockEl.textContent = avail > 0 ? `В наявності · ${avail} шт.` : "Немає в наявності";
-    stockEl.classList.toggle("is-out", avail <= 0);
-    addBtn.disabled = !activeVariant || avail <= 0;
-  };
-  syncVariantUI();
-
-  const sizeButtons = [];
-  const sizesRow = el("div", { className: "layer-card__sizes" });
-  variants.forEach((variant) => {
-    const avail = Number(variant.available_qty || 0);
-    const isSelected = activeVariant && Number(activeVariant.id) === Number(variant.id);
-    const label = formatQuickAddLabel(variant, variants);
-    const sBtn = el("button", {
-      className: `layer-size-btn${isSelected ? " is-selected" : ""}`,
-      text: label,
-      attrs: {
-        type: "button",
-        disabled: avail <= 0,
-        title: avail > 0 ? `${variant.size} · ${variant.color}` : "Немає в наявності",
-      },
-      on: {
-        click: () => {
-          activeVariant = variant;
-          selectedMap.set(item.id, variant);
-          sizeButtons.forEach((btn) => btn.classList.remove("is-selected"));
-          sBtn.classList.add("is-selected");
-          syncVariantUI();
-          onSelectionChange();
-        },
-      },
+  const multiSubject = subjects.length > 1;
+  subjects.forEach((sub, idx) => {
+    const portraitUrl = String(sub.portrait_image_url || "").trim();
+    if (!portraitUrl || portraitUrl === look.image) return;
+    const num = String(slides.length + 1).padStart(2, "0");
+    slides.push({
+      type: "portrait",
+      src: portraitUrl,
+      alt: `${sub.title} · Повний зріст`,
+      tabLabel: multiSubject ? `${num} Повний зріст ${idx + 1}` : `${num} Повний зріст`,
+      shortLabel: multiSubject ? `Повний зріст ${idx + 1}` : "Повний зріст",
+      code: sub.model_look_code || sub.code || `ОБРАЗ ${look.index}`,
+      title: sub.title || displayLabel,
+      subtitle: look.subtitle || "",
+      subject: sub,
+      modelLine: formatModelLine(sub.model),
     });
-    sizeButtons.push(sBtn);
-    sizesRow.appendChild(sBtn);
   });
 
-  const groupKey = String(item.layer_group || "base").toLowerCase();
-  const groupTag = LAYER_GROUP_LABELS[groupKey] || groupKey.toUpperCase();
-  const isOuter = groupKey === "shell" || groupKey === "insulation";
-
-  const thumbBtn = el(
-    "button",
-    {
-      className: "layer-card__thumb-btn",
-      attrs: { type: "button", "aria-label": `Детальніше: ${item.product_name}` },
-      on: { click: openProduct },
-    },
-    [
-      createSafeImage(
-        item.image_url,
-        item.product_name,
-        "layer-card__thumb",
-        groupTag,
-        item.product_name,
-      ),
-    ],
-  );
-
-  const bodyCol = el("div", { className: "layer-card__body" }, [
-    el("div", { className: "layer-card__meta" }, [
-      el("span", {
-        className: `layer-badge${isOuter ? " layer-badge--shell" : ""}`,
-        text: `ШАР ${String(item.layer_order || 1).padStart(2, "0")} · ${groupTag}`,
-      }),
-      stockEl,
-    ]),
-    el("button", {
-      className: "layer-card__name",
-      text: item.product_name,
-      attrs: { type: "button" },
-      on: { click: openProduct },
-    }),
-    item.layer_note
-      ? el("p", { className: "layer-card__note", text: item.layer_note })
-      : null,
-    sizesRow,
-  ]);
-
-  const asideCol = el("div", { className: "layer-card__aside" }, [priceEl, addBtn]);
-
-  return el("article", { className: "layer-card" }, [thumbBtn, bodyCol, asideCol]);
+  return slides;
 }
 
-function renderInteractiveSubjectSplit(look, activeSubject, colLabel) {
-  const items = Array.isArray(activeSubject.items) ? activeSubject.items : [];
-  const selectedMap = new Map();
-  items.forEach((item) => {
-    const def = pickDefaultVariant(item);
-    if (def) selectedMap.set(item.id, def);
+function buildLookCarouselColumn(look, slides, colLabel, { itemCountLabel, onSubjectChange }) {
+  let activeIndex = 0;
+
+  const track = el("div", { className: "look-carousel__track" });
+  const slideImages = [];
+
+  slides.forEach((slide) => {
+    const img = createSafeImage(
+      slide.src,
+      slide.alt,
+      `look-carousel__img look-carousel__img--${slide.type}`,
+      slide.code,
+      slide.title,
+    );
+    slideImages.push(img);
+    track.appendChild(
+      el("div", { className: "look-carousel__slide" }, [img]),
+    );
   });
 
-  // Left Column: Portrait <-> Campaign Scene switcher + Sticky Frame
-  let visualMode = "portrait"; // 'portrait' | 'scene'
-  const stageSlot = el("div");
+  const viewport = el("div", { className: "look-carousel__viewport" }, [track]);
 
-  const portraitBtn = el(
-    "button",
-    {
-      className: "layer-mode-btn is-active",
-      attrs: { type: "button" },
-    },
-    [createIcon("user", 12), el("span", { text: "Портрет (повний зріст)" })],
-  );
-  const sceneBtn = el(
-    "button",
-    {
-      className: "layer-mode-btn",
-      attrs: { type: "button" },
-    },
-    [createIcon("crosshair", 12), el("span", { text: "Кампейн-сцена" })],
-  );
-
-  const renderLeftStage = () => {
-    portraitBtn.classList.toggle("is-active", visualMode === "portrait");
-    sceneBtn.classList.toggle("is-active", visualMode === "scene");
-
-    if (visualMode === "scene") {
-      const interactiveScene = buildInteractiveStageViewport(look, {
-        onSelectSubject: (nextSubjectId) => {
-          state.activeLookSubjectId = nextSubjectId;
-          renderLookOverlay(look.id, nextSubjectId);
-        },
-      });
-      stageSlot.replaceChildren(interactiveScene);
-      return;
+  const syncOrientationForActiveSlide = () => {
+    const img = slideImages[activeIndex];
+    if (!img) return;
+    const apply = () => {
+      if (!img.naturalWidth || !img.naturalHeight) return;
+      const isLandscape = img.naturalWidth > img.naturalHeight * 1.05;
+      viewport.classList.toggle("is-landscape", isLandscape);
+    };
+    if (img.complete) {
+      apply();
+    } else {
+      img.addEventListener("load", apply, { once: true });
     }
-
-    const portraitImg = createSafeImage(
-      activeSubject.portrait_image_url || look.image,
-      activeSubject.title,
-      "layer-portrait__img",
-      activeSubject.code,
-      activeSubject.title,
-    );
-    const portraitFrame = el("div", { className: "layer-portrait__stage" }, [portraitImg]);
-    syncViewportOrientation(portraitImg, portraitFrame);
-    stageSlot.replaceChildren(portraitFrame);
   };
 
-  portraitBtn.addEventListener("click", () => {
-    if (visualMode === "portrait") return;
-    visualMode = "portrait";
-    renderLeftStage();
+  let prevBtn = null;
+  let nextBtn = null;
+  const tabButtons = [];
+  const counterEl = el("span", { className: "look-carousel__counter tabular-nums" });
+  const captionCodeEl = el("span", { className: "micro-label" });
+  const captionCountEl = el("span", {
+    className: "micro-label tabular-nums",
+    text: itemCountLabel,
   });
-  sceneBtn.addEventListener("click", () => {
-    if (visualMode === "scene") return;
-    visualMode = "scene";
-    renderLeftStage();
-  });
+  const captionTitleEl = el("h3", { className: "look-split__title" });
+  const captionModelEl = el("div", { className: "look-carousel__model", attrs: { hidden: true } });
+  const captionSubEl = look.subtitle
+    ? el("p", { className: "archive-opener__sub", text: look.subtitle })
+    : null;
 
-  const modeBarChildren = [el("div", { className: "layer-mode-tabs" }, [portraitBtn, sceneBtn])];
-
-  if (look.subjects.length > 1) {
-    const subjectPills = el("div", { className: "layer-subject-pills" });
-    look.subjects.forEach((sub, idx) => {
-      const isCurrent = Number(sub.id) === Number(activeSubject.id);
-      subjectPills.appendChild(
-        el("button", {
-          className: `layer-mode-btn${isCurrent ? " is-active" : ""}`,
-          text: `SUBJECT ${String(idx + 1).padStart(2, "0")}`,
-          attrs: { type: "button" },
-          on: {
-            click: () => {
-              state.activeLookSubjectId = sub.id;
-              renderLookOverlay(look.id, sub.id);
-            },
-          },
-        }),
-      );
-    });
-    modeBarChildren.push(subjectPills);
-  }
-
-  renderLeftStage();
-
-  const leftCol = el("div", { className: "layer-split__portrait-col" }, [
-    el("div", { className: "layer-mode-bar" }, modeBarChildren),
-    stageSlot,
-    el("div", { className: "layer-portrait__caption" }, [
-      el("div", { className: "layer-portrait__meta-row" }, [
-        el("span", {
-          className: "micro-label",
-          text: `${colLabel} · ${activeSubject.code}`,
-        }),
-        el("span", {
-          className: "micro-label tabular-nums",
-          text: `${items.length} ШАРІВ`,
-        }),
-      ]),
-      el("h3", { className: "layer-portrait__title", text: activeSubject.title }),
-      look.subtitle
-        ? el("p", { className: "archive-opener__sub", text: look.subtitle })
-        : null,
-    ]),
-  ]);
-
-  // Right Column: Dynamic Kit Summary Bar + 4 Layer Groups
-  const kitTotalEl = el("span", { className: "layer-kit-bar__total" });
-  const addAllBtn = el(
+  const fullScreenBtn = el(
     "button",
     {
-      className: "layer-kit-bar__cta",
-      attrs: { type: "button" },
+      className: "look-carousel__expand-btn",
+      attrs: { type: "button", "aria-label": "Відкрити фото на весь екран" },
       on: {
         click: () => {
-          const selectedVariants = items
-            .map((it) => selectedMap.get(it.id))
-            .filter((v) => v && Number(v.available_qty || 0) > 0);
-          actions.quickAddVariantsBatch(selectedVariants, addAllBtn);
+          openLookLightbox(slides, activeIndex, (nextIdx) => {
+            goToSlide(nextIdx);
+          });
         },
       },
     },
-    [createIcon("bag", 14), el("span", { text: "Додати весь комплект" })],
+    [createIcon("maximize", 13), el("span", { text: "На весь екран" })],
   );
 
-  const recalcKitSummary = () => {
-    let total = 0;
-    let availableCount = 0;
-    items.forEach((it) => {
-      const sel = selectedMap.get(it.id);
-      total += resolveItemPrice(it, sel);
-      if (sel && Number(sel.available_qty || 0) > 0) {
-        availableCount += 1;
-      }
+  const updateSlideUI = () => {
+    const slide = slides[activeIndex] || slides[0];
+    track.style.transform = `translateX(-${activeIndex * 100}%)`;
+    syncOrientationForActiveSlide();
+
+    if (prevBtn) prevBtn.disabled = activeIndex === 0;
+    if (nextBtn) nextBtn.disabled = activeIndex === slides.length - 1;
+
+    tabButtons.forEach((btn, idx) => {
+      const isActive = idx === activeIndex;
+      btn.classList.toggle("is-active", isActive);
+      btn.setAttribute("aria-pressed", String(isActive));
     });
-    kitTotalEl.textContent = `Весь комплект (${items.length} поз.) · ${formatUAH(total)}`;
-    addAllBtn.disabled = availableCount === 0;
+
+    counterEl.textContent = `${String(activeIndex + 1).padStart(2, "0")} / ${String(slides.length).padStart(2, "0")}`;
+    captionCodeEl.textContent = `${colLabel} · ${slide.code}`;
+    captionTitleEl.textContent = slide.title;
+
+    if (slide.modelLine) {
+      captionModelEl.hidden = false;
+      captionModelEl.replaceChildren(
+        createIcon("user", 12),
+        el("span", { text: slide.modelLine }),
+      );
+    } else {
+      captionModelEl.hidden = true;
+      captionModelEl.replaceChildren();
+    }
+
+    if (slide.subject && typeof onSubjectChange === "function") {
+      onSubjectChange(slide.subject, captionCountEl);
+    }
   };
 
-  const groupsWrap = el("div", { className: "layer-split__breakdown-col" }, [
-    el("div", { className: "layer-kit-bar" }, [
-      el("div", { className: "layer-kit-bar__info" }, [
-        el("span", {
-          className: "micro-label",
-          text: "Пошаровий розбір · від тіла назовні",
-        }),
-        kitTotalEl,
-      ]),
-      addAllBtn,
+  const goToSlide = (nextIdx) => {
+    const clamped = Math.max(0, Math.min(slides.length - 1, nextIdx));
+    if (clamped === activeIndex) return false;
+    activeIndex = clamped;
+    updateSlideUI();
+    return true;
+  };
+
+  const stepSlide = (delta) => goToSlide(activeIndex + delta);
+
+  if (slides.length > 1) {
+    prevBtn = el(
+      "button",
+      {
+        className: "look-carousel__arrow look-carousel__arrow--prev",
+        attrs: { type: "button", "aria-label": "Попереднє фото (кампейн)" },
+        on: {
+          click: (evt) => {
+            evt.stopPropagation();
+            stepSlide(-1);
+          },
+        },
+      },
+      [createIcon("chevron-left", 16)],
+    );
+    nextBtn = el(
+      "button",
+      {
+        className: "look-carousel__arrow look-carousel__arrow--next",
+        attrs: { type: "button", "aria-label": "Наступне фото (повний зріст)" },
+        on: {
+          click: (evt) => {
+            evt.stopPropagation();
+            stepSlide(1);
+          },
+        },
+      },
+      [createIcon("chevron-right", 16)],
+    );
+    viewport.append(prevBtn, nextBtn);
+  }
+
+  // Horizontal swipe gesture + clean click-to-open full-height lightbox
+  let dragStartX = null;
+  let dragStartY = null;
+  let suppressNextClick = false;
+
+  viewport.addEventListener("pointerdown", (evt) => {
+    if (evt.target.closest("button")) return;
+    dragStartX = evt.clientX;
+    dragStartY = evt.clientY;
+    suppressNextClick = false;
+  });
+
+  viewport.addEventListener("pointerup", (evt) => {
+    if (dragStartX === null || dragStartY === null) return;
+    const dx = evt.clientX - dragStartX;
+    const dy = evt.clientY - dragStartY;
+    dragStartX = null;
+    dragStartY = null;
+    if (slides.length > 1 && Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) {
+      suppressNextClick = true;
+      stepSlide(dx < 0 ? 1 : -1);
+    }
+  });
+
+  viewport.addEventListener("pointercancel", () => {
+    dragStartX = null;
+    dragStartY = null;
+  });
+
+  viewport.addEventListener("click", (evt) => {
+    if (evt.target.closest("button")) return;
+    if (suppressNextClick) {
+      suppressNextClick = false;
+      return;
+    }
+    openLookLightbox(slides, activeIndex, (nextIdx) => {
+      goToSlide(nextIdx);
+    });
+  });
+
+  const controlsLeft = el("div", { className: "look-carousel__tabs" });
+  if (slides.length > 1) {
+    slides.forEach((slide, idx) => {
+      const btn = el("button", {
+        className: `look-slide-tab${idx === 0 ? " is-active" : ""}`,
+        text: slide.tabLabel,
+        attrs: { type: "button", "aria-pressed": String(idx === 0) },
+        on: { click: () => goToSlide(idx) },
+      });
+      tabButtons.push(btn);
+      controlsLeft.appendChild(btn);
+    });
+  } else {
+    controlsLeft.appendChild(
+      el("span", { className: "micro-label", text: "01 · Кампейн" }),
+    );
+  }
+
+  const controlsBar = el("div", { className: "look-carousel__controls" }, [
+    controlsLeft,
+    el("div", { className: "look-carousel__controls-right" }, [
+      slides.length > 1 ? counterEl : null,
+      fullScreenBtn,
     ]),
   ]);
 
-  LAYER_BUCKETS.forEach((bucket) => {
-    const bucketItems = items.filter((it) =>
-      bucket.groups.has(String(it.layer_group || "base").toLowerCase()),
+  const caption = el("div", { className: "look-split__caption" }, [
+    el("div", { className: "look-split__meta-row" }, [captionCodeEl, captionCountEl]),
+    captionTitleEl,
+    captionModelEl,
+    captionSubEl,
+  ]);
+
+  activeCarousel = {
+    step: stepSlide,
+    goTo: goToSlide,
+    openLightbox: () =>
+      openLookLightbox(slides, activeIndex, (nextIdx) => {
+        goToSlide(nextIdx);
+      }),
+  };
+
+  updateSlideUI();
+
+  return el("div", { className: "look-split__photo-col" }, [
+    viewport,
+    controlsBar,
+    caption,
+  ]);
+}
+
+function buildCollectionContextBar(look, allLookbooks, colLabel) {
+  const colMeta = findCollectionMeta(look);
+  const sameCollectionLooks = allLookbooks.filter((lb) => isSameCollection(lb, look));
+  const colTargetSlug = look.collection_slug || colMeta?.slug || look.collection_code || "";
+
+  const leftMeta = [
+    el("span", {
+      className: "micro-label",
+      text: colMeta?.season ? `КОЛЕКЦІЯ · ${colMeta.season}` : "КОЛЕКЦІЯ",
+    }),
+    el("h3", { className: "look-collection-bar__title", text: colLabel }),
+  ];
+  if (colMeta?.subtitle) {
+    leftMeta.push(
+      el("p", { className: "look-collection-bar__sub", text: colMeta.subtitle }),
     );
-    if (!bucketItems.length) return;
+  }
 
-    const cards = bucketItems.map((it) =>
-      buildLayerItemCard(it, selectedMap, recalcKitSummary),
+  const rightActions = [];
+  if (colTargetSlug && actions?.openCollectionCatalog) {
+    rightActions.push(
+      el(
+        "button",
+        {
+          className: "look-collection-bar__cta",
+          attrs: { type: "button" },
+          on: { click: () => actions.openCollectionCatalog(colTargetSlug) },
+        },
+        [el("span", { text: "Усі товари колекції" }), createIcon("arrow-right", 13)],
+      ),
     );
+  }
 
-    groupsWrap.appendChild(
-      el("section", { className: "layer-group" }, [
-        el("div", { className: "layer-group__head" }, [
-          el("h4", { className: "layer-group__title" }, [
-            el("span", { className: "layer-group__index", text: bucket.index }),
-            el("span", { text: `· ${bucket.title}` }),
-          ]),
-          el("span", {
-            className: "micro-label tabular-nums",
-            text: `${bucket.subtitle} · ${bucketItems.length}`,
-          }),
-        ]),
-        el("div", { className: "layer-group__list" }, cards),
-      ]),
+  const topRow = el("div", { className: "look-collection-bar__top" }, [
+    el("div", { className: "look-collection-bar__info" }, leftMeta),
+    ...rightActions,
+  ]);
+
+  const barChildren = [topRow];
+
+  if (sameCollectionLooks.length > 1) {
+    const looksRow = el(
+      "nav",
+      {
+        className: "look-collection-bar__looks",
+        attrs: { "aria-label": `Образи колекції ${colLabel}` },
+      },
+      sameCollectionLooks.map((item) => {
+        const isCurrent = String(item.id) === String(look.id);
+        const itemTitle = item.title || item.code;
+        const primarySubId = item.subjects?.[0]?.id ?? null;
+        return el("button", {
+          className: `look-collection-pill${isCurrent ? " is-active" : ""}`,
+          text: `${item.index} · ${itemTitle}`,
+          attrs: { type: "button", "aria-current": isCurrent ? "page" : "false" },
+          on: {
+            click: () => {
+              if (isCurrent) return;
+              actions.openLookOverlay(item.id, primarySubId);
+            },
+          },
+        });
+      }),
     );
-  });
+    barChildren.push(looksRow);
+  }
 
-  recalcKitSummary();
-
-  return el("div", { className: "layer-split" }, [leftCol, groupsWrap]);
+  return el("section", { className: "look-collection-bar" }, barChildren);
 }
 
 export function renderLookOverlay(lookId, subjectId = null) {
+  closeLookLightbox();
+  activeCarousel = null;
+
   const lookbooks = getActiveLookbooks();
   const look =
     lookbooks.find((l) => String(l.id) === String(lookId)) || lookbooks[0];
   const headingEl = document.getElementById("look-overlay-heading");
   const bodyEl = document.getElementById("look-overlay-body");
   if (!look || !bodyEl) return;
+  activeLookRecord = look;
 
   const displayLabel = look.title || look.code;
-  const colLabel =
-    look.collection_code && look.collection_title
-      ? `${look.collection_code} · ${look.collection_title}`
-      : look.collection_code || look.collection_title || "ARCHIVIO LOT 004";
-
+  const colLabel = formatCollectionLabel(look);
+  const colMeta = findCollectionMeta(look);
   const hasSubjects = Array.isArray(look.subjects) && look.subjects.length > 0;
 
-  let splitSection;
-  let excludedSlugs;
-
-  if (hasSubjects) {
-    const activeSubject =
-      look.subjects.find((s) => String(s.id) === String(subjectId)) || look.subjects[0];
-    state.activeLookSubjectId = activeSubject.id;
-
-    if (headingEl) {
-      headingEl.textContent = `ОБРАЗ ${look.index} · ${displayLabel} · ПОШАРОВИЙ РОЗБІР`;
-    }
-    splitSection = renderInteractiveSubjectSplit(look, activeSubject, colLabel);
-    excludedSlugs = new Set(
-      (activeSubject.items || []).map((it) => it.product_slug).filter(Boolean),
-    );
-  } else {
-    state.activeLookSubjectId = null;
-    if (headingEl) {
-      headingEl.textContent = `ОБРАЗ ${look.index} · ${displayLabel}`;
-    }
-
-    const lookItems = findProductsBySlugs(look.slugs);
-    excludedSlugs = new Set(look.slugs);
-
-    const photoWrap = el("div", { className: "look-split__photo-wrap" }, [
-      createSafeImage(
-        look.image,
-        displayLabel,
-        "look-split__photo",
-        `ОБРАЗ ${look.index}`,
-        displayLabel,
-      ),
-    ]);
-
-    const leftCol = el("div", { className: "look-split__photo-col" }, [
-      photoWrap,
-      el("div", { className: "look-split__caption" }, [
-        el("span", {
-          className: "micro-label",
-          text: `${colLabel} · ОБРАЗ ${look.index}`,
-        }),
-        el("p", { className: "archive-opener__sub", text: look.subtitle }),
-      ]),
-    ]);
-
-    const itemsGrid = el(
-      "div",
-      { className: "look-items-grid" },
-      lookItems.map((prod) => buildZaraStudioTile(prod)),
-    );
-
-    const rightCol = el("div", { className: "look-split__items-col" }, [
-      el("div", { className: "look-split__items-head" }, [
-        el("span", { className: "micro-label", text: "Речі в цьому образі" }),
-        el("span", {
-          className: "micro-label tabular",
-          text: `${lookItems.length} шт.`,
-        }),
-      ]),
-      itemsGrid,
-    ]);
-
-    splitSection = el("div", { className: "look-split" }, [leftCol, rightCol]);
+  if (headingEl) {
+    headingEl.textContent = `${colLabel} · ${look.index} ${displayLabel}`;
   }
 
-  const relatedItems = getCapsuleProducts()
-    .filter((p) => !excludedSlugs.has(p.slug))
-    .slice(0, 12);
+  const collectionBar = buildCollectionContextBar(look, lookbooks, colLabel);
+
+  let activeSubject = hasSubjects
+    ? look.subjects.find((s) => String(s.id) === String(subjectId)) || look.subjects[0]
+    : null;
+  state.activeLookSubjectId = activeSubject ? activeSubject.id : null;
+
+  const initialProducts = activeSubject
+    ? resolveSubjectProducts(activeSubject)
+    : findProductsBySlugs(look.slugs);
+
+  const itemsCountEl = el("span", {
+    className: "micro-label tabular",
+    text: `${initialProducts.length} шт.`,
+  });
+  const itemsGridEl = el(
+    "div",
+    { className: "look-items-grid" },
+    initialProducts.map((prod) => buildZaraStudioTile(prod)),
+  );
+
+  const rightCol = el("div", { className: "look-split__items-col" }, [
+    el("div", { className: "look-split__items-head" }, [
+      el("span", { className: "micro-label", text: "Речі в цьому образі" }),
+      itemsCountEl,
+    ]),
+    itemsGridEl,
+  ]);
+
+  const slides = buildLookSlides(look, activeSubject);
+  const leftCol = buildLookCarouselColumn(look, slides, colLabel, {
+    itemCountLabel: `${initialProducts.length} РЕЧ.`,
+    onSubjectChange: hasSubjects
+      ? (nextSubject, captionCountEl) => {
+          if (!nextSubject || Number(nextSubject.id) === Number(activeSubject?.id)) return;
+          activeSubject = nextSubject;
+          state.activeLookSubjectId = nextSubject.id;
+          const nextProducts = resolveSubjectProducts(activeSubject);
+          itemsCountEl.textContent = `${nextProducts.length} шт.`;
+          if (captionCountEl) captionCountEl.textContent = `${nextProducts.length} РЕЧ.`;
+          itemsGridEl.replaceChildren(...nextProducts.map((prod) => buildZaraStudioTile(prod)));
+        }
+      : null,
+  });
+
+  const splitSection = el("div", { className: "look-split" }, [leftCol, rightCol]);
+
+  // Prioritize other items from THIS collection first, then capsule recommendations.
+  const excludedSlugs = new Set(initialProducts.map((p) => p.slug).filter(Boolean));
+  const allProducts = getCapsuleProducts();
+  const collectionSlugSet = new Set(
+    Array.isArray(colMeta?.product_slugs) ? colMeta.product_slugs : [],
+  );
+  const sameCollectionItems = collectionSlugSet.size
+    ? allProducts.filter(
+        (p) => collectionSlugSet.has(p.slug) && !excludedSlugs.has(p.slug),
+      )
+    : [];
+  const otherItems = allProducts.filter(
+    (p) => !excludedSlugs.has(p.slug) && !collectionSlugSet.has(p.slug),
+  );
+  const hasSameCollectionExtras = sameCollectionItems.length > 0;
+  const relatedItems = (
+    hasSameCollectionExtras
+      ? [...sameCollectionItems, ...otherItems]
+      : otherItems
+  ).slice(0, 12);
+
+  const collectionTotalCount = Number(
+    colMeta?.product_count ??
+      (collectionSlugSet.size ||
+        state.catalogTotal ||
+        state.allProducts.length ||
+        state.pagination?.total ||
+        relatedItems.length),
+  );
 
   const recommendBand = el("section", { className: "recommend-band" }, [
     el("div", { className: "recommend-band__head" }, [
       el("h3", {
         className: "recommend-band__title",
-        text: "ВАС МОЖЕ ЗАЦІКАВИТИ",
+        text: hasSameCollectionExtras
+          ? `ІНШІ РЕЧІ КОЛЕКЦІЇ · ${colLabel}`
+          : "ВАС МОЖЕ ЗАЦІКАВИТИ",
       }),
       el("span", {
-        className: "micro-label",
-        text: `${colLabel} · ${relatedItems.length} ПОЗ.`,
+        className: "micro-label tabular-nums",
+        text: `${colLabel} · ${collectionTotalCount} ПОЗ.`,
       }),
     ]),
     el(
@@ -1037,6 +1184,6 @@ export function renderLookOverlay(lookId, subjectId = null) {
     ),
   ]);
 
-  bodyEl.replaceChildren(splitSection, recommendBand);
+  bodyEl.replaceChildren(collectionBar, splitSection, recommendBand);
   bodyEl.scrollTop = 0;
 }

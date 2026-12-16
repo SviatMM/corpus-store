@@ -24,7 +24,12 @@ from core.security import (
 )
 from logic.auth import normalize_pib, validate_email_format
 from repositories import user_repo
-from schemas.auth import AddressRequest, RegisterRequest
+from schemas.auth import (
+    AddressRequest,
+    ChangePasswordRequest,
+    RegisterRequest,
+    UpdateProfileRequest,
+)
 
 
 def authenticate_token(authorization: str | None) -> dict:
@@ -187,6 +192,76 @@ def get_current_profile(user: dict) -> dict:
         "user": user,
         "addresses": user_repo.load_user_addresses(user["id"]),
     }
+
+
+def update_profile(user: dict, req: UpdateProfileRequest) -> dict:
+    """Оновити ПІБ та телефон поточного автентифікованого користувача."""
+    # 1. Зливаємо лише передані поля (model_fields_set) із поточним профілем
+    fields = req.model_fields_set
+    next_first = (
+        req.first_name
+        if "first_name" in fields and req.first_name is not None
+        else user.get("first_name") or ""
+    )
+    next_last = (
+        req.last_name
+        if "last_name" in fields and req.last_name is not None
+        else user.get("last_name") or ""
+    )
+    next_middle = (
+        req.middle_name if "middle_name" in fields else user.get("middle_name")
+    )
+    next_phone = req.phone if "phone" in fields else user.get("phone")
+
+    # 2. Нормалізуємо ПІБ і перевіряємо сумісну межу довжини під CHECK БД (<= 200)
+    ln, fn, mn, canonical_full = normalize_pib(
+        last_name=next_last,
+        first_name=next_first,
+        middle_name=next_middle,
+        full_name=user.get("full_name"),
+        default_first_name="Покупець",
+    )
+    if len(canonical_full) > 200:
+        raise StoreError("Повне ПІБ не може перевищувати 200 символів", 422)
+
+    # 3. Оновлюємо профіль у PostgreSQL та повертаємо актуальні дані з адресами
+    updated = user_repo.update_user_profile(
+        user["id"],
+        full_name=canonical_full,
+        last_name=ln,
+        first_name=fn,
+        middle_name=mn,
+        phone=next_phone,
+    )
+    return {
+        "user": updated,
+        "addresses": user_repo.load_user_addresses(user["id"]),
+    }
+
+
+def change_password(user: dict, req: ChangePasswordRequest) -> dict:
+    """Перевірити поточний пароль, оновити PBKDF2-хеш і записати подію в аудит."""
+    # 1. Завантажуємо поточний password_hash активного користувача з БД
+    auth_row = user_repo.find_user_auth_by_id(user["id"])
+    if auth_row is None:
+        raise UnauthorizedError("Користувача не знайдено або акаунт деактивовано")
+
+    # 2. Верифікуємо поточний пароль у constant-time через PBKDF2
+    if not verify_password(req.current_password, auth_row["password_hash"]):
+        raise UnauthorizedError("Невірний поточний пароль")
+
+    # 3. Хешуємо новий пароль і атомарно зберігаємо в БД разом з аудит-записом
+    try:
+        new_hash = hash_password(req.new_password)
+    except ValueError as err:
+        raise StoreError(str(err), 422) from err
+
+    user_repo.update_user_password_with_audit(
+        user["id"],
+        new_hash,
+        actor_role=auth_row.get("role"),
+    )
+    return {"ok": True}
 
 
 def logout_user(

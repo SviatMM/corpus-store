@@ -3,12 +3,13 @@
 from fastapi import APIRouter
 
 from routers.deps import CurrentUser
-from schemas.order import CheckoutRequest, PayOrderRequest
+from schemas.order import CheckoutRequest, OrderTrackRequest, PayOrderRequest
 from schemas.responses import (
     BankSessionResponse,
     CancelOrderResponse,
     CheckoutOrderResponse,
     OrderListResponse,
+    OrderTrackResponse,
     PayOrderResponse,
     RepeatOrderResponse,
 )
@@ -29,6 +30,15 @@ def create_order_route(
 ) -> dict:
     """Оформити замовлення в ACID: доставка зі Складу або самовивіз із Магазину."""
     return order_service.create_order(user["id"], body or CheckoutRequest())
+
+
+@router.post(
+    "/track",
+    response_model=OrderTrackResponse,
+)
+def track_order_route(body: OrderTrackRequest) -> dict:
+    """Публічне відстеження замовлення за номером і контактом (email або телефон)."""
+    return order_service.track_guest_order(body)
 
 
 @router.get(

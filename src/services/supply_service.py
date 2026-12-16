@@ -1,5 +1,6 @@
 """Сервіс ланцюга постачання (Китай/Бангладеш -> Склад -> 4 магазини) і БД-статів."""
 
+from datetime import datetime
 from decimal import Decimal
 
 from core import config as app_config
@@ -20,10 +21,13 @@ def accept_purchase_order(
     quantity: int,
     unit_cost_usd: Decimal | float,
     *,
+    status: str = "received",
+    expected_arrival_at: datetime | None = None,
+    notes: str = "",
     created_by_user_id: int | None = None,
     actor_role: str | None = None,
 ) -> dict:
-    """Перевірити вартість партії та оприбуткувати поставку на Центральний склад."""
+    """Перевірити вартість партії та створити/оприбуткувати поставку на Склад."""
     # 1. Перевіряємо параметри закупівлі й рахуємо собівартість у USD
     try:
         calculate_purchase_order_cost(quantity, unit_cost_usd)
@@ -36,7 +40,35 @@ def accept_purchase_order(
         variant_id,
         quantity,
         unit_cost_usd,
+        status=status,
+        expected_arrival_at=expected_arrival_at,
+        notes=notes,
         created_by_user_id=created_by_user_id,
+        actor_role=actor_role,
+    )
+    return {
+        "purchase_order": result,
+        "supply": supply_repo.list_supply_overview(),
+    }
+
+
+def change_purchase_order_status(
+    po_id: int,
+    new_status: str,
+    *,
+    expected_arrival_at: datetime | None = None,
+    notes: str | None = None,
+    actor: dict | None = None,
+) -> dict:
+    """Оновити статус поставки від фабрики на Центральний склад."""
+    actor_id = actor["id"] if actor else None
+    actor_role = actor.get("role") if actor else None
+    result = supply_repo.update_purchase_order_status(
+        po_id,
+        new_status,
+        expected_arrival_at=expected_arrival_at,
+        notes=notes,
+        actor_user_id=actor_id,
         actor_role=actor_role,
     )
     return {
@@ -50,6 +82,9 @@ def move_stock_to_store(
     variant_id: int,
     quantity: int,
     *,
+    status: str = "received",
+    expected_arrival_at: datetime | None = None,
+    notes: str = "",
     actor: dict | None = None,
 ) -> dict:
     """Перемістити вільний залишок зі Складу у магазин із перевіркою RBAC-простору."""
@@ -70,11 +105,39 @@ def move_stock_to_store(
         to_location_id,
         variant_id,
         quantity,
+        status=status,
+        expected_arrival_at=expected_arrival_at,
+        notes=notes,
         created_by_user_id=actor_id,
         actor_role=actor_role,
     )
 
     # 3. Повертаємо накладну переміщення і свіжий огляд постачання
+    return {
+        "transfer": result,
+        "supply": supply_repo.list_supply_overview(),
+    }
+
+
+def change_stock_transfer_status(
+    transfer_id: int,
+    new_status: str,
+    *,
+    expected_arrival_at: datetime | None = None,
+    notes: str | None = None,
+    actor: dict | None = None,
+) -> dict:
+    """Оновити статус погрузки Склад -> Магазин."""
+    actor_id = actor["id"] if actor else None
+    actor_role = actor.get("role") if actor else None
+    result = supply_repo.update_stock_transfer_status(
+        transfer_id,
+        new_status,
+        expected_arrival_at=expected_arrival_at,
+        notes=notes,
+        actor_user_id=actor_id,
+        actor_role=actor_role,
+    )
     return {
         "transfer": result,
         "supply": supply_repo.list_supply_overview(),

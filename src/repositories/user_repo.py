@@ -6,6 +6,7 @@ import psycopg
 
 from core.exceptions import ConflictError, NotFoundError, UnauthorizedError
 from db.connection import get_connection
+from repositories.audit_repo import record_audit_log
 
 _PUBLIC_USER_SELECT = """
     SELECT u.id, u.email, u.full_name, u.last_name, u.first_name, u.middle_name,
@@ -72,6 +73,61 @@ def find_user_by_id(user_id: int) -> dict | None:
         )
         row = cur.fetchone()
         return format_public_user(row) if row else None
+
+
+def find_user_auth_by_id(user_id: int) -> dict | None:
+    """Завантажити хеш пароля та роль активного користувача за ID."""
+    with get_connection() as conn, conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT id, email, password_hash, role, is_active
+            FROM users
+            WHERE id = %s AND is_active = TRUE
+            """,
+            (user_id,),
+        )
+        return cur.fetchone()
+
+
+def update_user_profile(
+    user_id: int,
+    *,
+    full_name: str,
+    last_name: str,
+    first_name: str,
+    middle_name: str | None,
+    phone: str | None,
+) -> dict:
+    """Оновити ПІБ та телефон поточного користувача й повернути публічний профіль."""
+    # 1. Оновлюємо роздільне ПІБ, full_name та телефон у межах транзакції
+    with get_connection() as conn, conn.transaction(), conn.cursor() as cur:
+        cur.execute(
+            """
+            UPDATE users
+            SET full_name = %s,
+                last_name = %s,
+                first_name = %s,
+                middle_name = %s,
+                phone = %s
+            WHERE id = %s AND is_active = TRUE
+            RETURNING id
+            """,
+            (
+                full_name.strip(),
+                last_name.strip(),
+                first_name.strip(),
+                (middle_name or "").strip() or None,
+                (phone or "").strip() or None,
+                user_id,
+            ),
+        )
+        if cur.fetchone() is None:
+            raise NotFoundError("Користувача не знайдено або акаунт деактивовано")
+
+        # 2. Повертаємо свіжий публічний профіль разом із прив'язаною локацією
+        cur.execute(f"{_PUBLIC_USER_SELECT} WHERE u.id = %s", (user_id,))
+        row = cur.fetchone()
+        return format_public_user(row)
 
 
 def create_user(
@@ -176,6 +232,37 @@ def update_user_password_hash(user_id: int, new_password_hash: str) -> None:
         cur.execute(
             "UPDATE users SET password_hash = %s WHERE id = %s",
             (new_password_hash, user_id),
+        )
+
+
+def update_user_password_with_audit(
+    user_id: int,
+    new_password_hash: str,
+    *,
+    actor_role: str | None = None,
+) -> None:
+    """Оновити password_hash користувача та зафіксувати подію в audit_logs."""
+    # 1. Оновлюємо хеш пароля й записуємо аудит без збереження пароля чи хешу
+    with get_connection() as conn, conn.transaction(), conn.cursor() as cur:
+        cur.execute(
+            """
+            UPDATE users
+            SET password_hash = %s
+            WHERE id = %s AND is_active = TRUE
+            RETURNING id
+            """,
+            (new_password_hash, user_id),
+        )
+        if cur.fetchone() is None:
+            raise NotFoundError("Користувача не знайдено або акаунт деактивовано")
+        record_audit_log(
+            cur,
+            actor_user_id=user_id,
+            actor_role=actor_role,
+            action="password_changed",
+            entity_type="user",
+            entity_id=user_id,
+            after_state={"password_changed": True},
         )
 
 

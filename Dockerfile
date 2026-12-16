@@ -39,8 +39,15 @@ WORKDIR /app
 # Копіюємо готове віртуальне середовище з builder та код додатку з правами appuser
 COPY --from=builder --chown=appuser:appuser /app/.venv /app/.venv
 COPY --chown=appuser:appuser src/ /app/src/
-RUN mkdir -p /app/src/static/assets/images/uploads \
-    && chown -R appuser:appuser /app/src/static/assets/images/uploads
+RUN mkdir -p \
+        /app/src/static/assets/images/uploads \
+        /app/src/static/assets/media \
+        /app/storage/creative/inbox \
+        /app/storage/creative/models \
+    && chown -R appuser:appuser \
+        /app/src/static/assets/images/uploads \
+        /app/src/static/assets/media \
+        /app/storage/creative
 
 USER appuser
 

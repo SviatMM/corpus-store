@@ -14,9 +14,14 @@ htmlcov/
 .env.*
 !.env.example
 
-# Локальні завантаження медіа та системні утиліти
+# Локальні завантаження медіа, приватні референси моделей та системні утиліти
 src/static/assets/images/uploads/*
 !src/static/assets/images/uploads/.gitkeep
+storage/creative/inbox/*
+!storage/creative/inbox/.gitkeep
+storage/creative/models/**
+!storage/creative/models/**/
+!storage/creative/models/**/.gitkeep
 tools/computer_use/
 *.log
 

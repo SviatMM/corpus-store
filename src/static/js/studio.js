@@ -4,7 +4,7 @@
  * 100% XSS-safe DOM rendering via el() & textContent exclusively.
  */
 
-import { api } from "./api.js";
+import { api } from "./api.js?v=20261215a";
 import {
   el,
   formatUAH,
@@ -17,7 +17,7 @@ import {
   resolveProductImage,
   showToast,
   state,
-} from "./state.js";
+} from "./state.js?v=20261215a";
 
 const UA_TRANSLIT = {
   а: "a",

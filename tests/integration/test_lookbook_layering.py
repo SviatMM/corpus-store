@@ -1,4 +1,4 @@
-"""Інтеграційні тести пошарового Lookbook LOT 005 · BASALT і Studio Subjects CRUD."""
+"""Інтеграційні тести пошарового Lookbook LOT 001 · SUTURA і Studio Subjects CRUD."""
 
 import uuid
 from pathlib import Path
@@ -44,54 +44,60 @@ def _cleanup_tokens(user_ids: list[int]) -> None:
 
 
 def test_public_lookbooks_return_lot05_subjects_items_and_variants() -> None:
-    """Публічний GET /api/v1/lookbooks повертає subjects, items і variants для 07–09."""
+    """Публічний GET /api/v1/lookbooks повертає 6 сцен LOT-001 і subjects для 04–06."""
     # 1. Act: запитуємо публічні активні сцени Lookbook без авторизації
     status, _, data = asgi_request("GET", "/api/v1/lookbooks")
 
-    # 2. Assert: перевіряємо склад сцен 01..09 і повну пошарову структуру 07..09
+    # 2. Assert: перевіряємо склад сцен 01..06 і повну пошарову структуру 04..06
     assert status == 200
     assert isinstance(data, dict)
     lookbooks = data["lookbooks"]
+    assert len(lookbooks) == 6
     by_code = {lb["code"]: lb for lb in lookbooks}
 
     legacy_codes = (
         "look-01",
         "look-02",
         "look-03",
-        "look-04",
-        "look-05",
-        "look-06",
     )
     for legacy_code in legacy_codes:
         assert legacy_code in by_code
+        assert by_code[legacy_code]["collection_slug"] == "lot-001-sutura"
         assert by_code[legacy_code]["subjects"] == []
 
     expected_scenes = {
-        "look-07": (
+        "look-04": (
             "EQUUS-RIDER-01",
             59.0,
             48.0,
             1.45,
-            7,
+            5,
             "subject-01-equus-full.webp",
         ),
-        "look-08": (
+        "look-05": (
             "CAMP-ALPINIST-01",
             63.0,
             65.0,
             1.45,
-            10,
+            5,
             "subject-02-camp-full.webp",
         ),
-        "look-09": (
+        "look-06": (
             "COULOIR-RIDER-01",
             43.0,
             75.0,
             1.5,
-            11,
+            7,
             "subject-03-couloir-full.webp",
         ),
     }
+
+    assert "stratum-rib-hood" not in by_code["look-03"]["slugs"]
+    assert "couloir-3l-pro-shell" not in by_code["look-05"]["slugs"]
+    assert "polartec-pyro-fleece" not in by_code["look-05"]["slugs"]
+    assert "merino-core-260-top" not in by_code["look-05"]["slugs"]
+    assert "merino-core-260-top" not in by_code["look-06"]["slugs"]
+    assert "light-tech-mesh-top" not in by_code["look-04"]["slugs"]
 
     for lb_code, (
         subj_code,
@@ -103,7 +109,7 @@ def test_public_lookbooks_return_lot05_subjects_items_and_variants() -> None:
     ) in expected_scenes.items():
         assert lb_code in by_code
         lb = by_code[lb_code]
-        assert lb["collection_slug"] == "lot-005-basalt"
+        assert lb["collection_slug"] == "lot-001-sutura"
         assert lb["image_url"].startswith("/static/assets/images/")
         assert lb["image_url"].endswith(".webp")
         assert (STATIC_ROOT / lb["image_url"].removeprefix("/static/")).is_file()
@@ -241,14 +247,14 @@ def test_studio_lookbook_subjects_rbac_blocks_unauthorized_roles(
     expected_status: int,
 ) -> None:
     """Анонім, покупець, менеджер і мерчендайзер не можуть змінювати live-персонажів."""
-    # 1. Arrange: знаходимо опублікований Lookbook (look-07) і його персонажа
+    # 1. Arrange: знаходимо опублікований Lookbook (look-04) і його персонажа
     with get_connection() as conn, conn.cursor() as cur:
         cur.execute(
             """
             SELECT lb.id AS lookbook_id, ls.id AS subject_id
             FROM lookbooks lb
             JOIN lookbook_subjects ls ON ls.lookbook_id = lb.id
-            WHERE lb.code = 'look-07'
+            WHERE lb.code = 'look-04'
             ORDER BY ls.id
             LIMIT 1
             """
@@ -319,7 +325,7 @@ def test_studio_lookbook_subjects_crud_audit_and_db_checks() -> None:
         pub_ids = [int(r["id"]) for r in cur.fetchall()]
         assert len(pub_ids) == 2
 
-        cur.execute("SELECT id FROM lookbooks WHERE code = 'look-07'")
+        cur.execute("SELECT id FROM lookbooks WHERE code = 'look-04'")
         live_lb_id = int(cur.fetchone()["id"])
 
     suffix = uuid.uuid4().hex[:8].upper()

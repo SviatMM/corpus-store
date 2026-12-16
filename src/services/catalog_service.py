@@ -105,4 +105,5 @@ def get_product_detail(slug: str) -> dict:
     return {
         "product": product,
         "lookbooks": product.get("lookbooks", []),
+        "model_looks": product.get("model_looks", []),
     }

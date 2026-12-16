@@ -89,7 +89,17 @@ class AdminUserUpdateRequest(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    role: Literal["customer", "manager", "merchandiser", "admin"] | None = None
+    role: (
+        Literal[
+            "customer",
+            "model",
+            "manager",
+            "merchandiser",
+            "creative_producer",
+            "admin",
+        ]
+        | None
+    ) = None
     location_id: int | None = Field(default=None, gt=0)
     customer_tier: Literal["standard", "vip"] | None = None
     is_active: bool | None = None

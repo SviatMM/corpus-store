@@ -10,12 +10,12 @@
       href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@300;400;500;600&family=Inter:wght@300;400;500;600&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="/static/css/tokens.css" />
-    <link rel="stylesheet" href="/static/css/gate.css" />
-    <link rel="stylesheet" href="/static/css/layout.css" />
-    <link rel="stylesheet" href="/static/css/lookbook.css" />
-    <link rel="stylesheet" href="/static/css/drawers.css" />
-    <link rel="stylesheet" href="/static/css/checkout.css" />
+    <link rel="stylesheet" href="/static/css/tokens.css?v=20261215a" />
+    <link rel="stylesheet" href="/static/css/gate.css?v=20261215a" />
+    <link rel="stylesheet" href="/static/css/layout.css?v=20261215a" />
+    <link rel="stylesheet" href="/static/css/lookbook.css?v=20261215a" />
+    <link rel="stylesheet" href="/static/css/drawers.css?v=20261215a" />
+    <link rel="stylesheet" href="/static/css/checkout.css?v=20261215a" />
   </head>
   <body class="gate-locked">
     <section id="entry-gate" class="entry-gate" role="dialog" aria-modal="true" aria-label="CORPUS TERRAE">
@@ -33,7 +33,7 @@
       <div class="entry-gate__vignette" aria-hidden="true"></div>
 
       <div class="entry-gate__top">
-        <span class="entry-gate__stamp">LOT 004 · MMIV</span>
+        <span class="entry-gate__stamp">LOT 001 · SUTURA</span>
         <button type="button" id="btn-gate-toggle" class="entry-gate__play" aria-label="Пауза або відтворення">
           pause
         </button>
@@ -59,6 +59,31 @@
 
     <header id="site-header" class="site-header" role="banner">
       <div class="header-left">
+        <button
+          type="button"
+          id="btn-open-menu"
+          class="header-menu-btn"
+          aria-label="Меню навігації"
+          aria-expanded="false"
+          aria-controls="mobile-nav-drawer"
+        >
+          <svg
+            class="ct-icon"
+            viewBox="0 0 20 20"
+            width="18"
+            height="18"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.5"
+            stroke-linecap="square"
+            stroke-linejoin="miter"
+            aria-hidden="true"
+          >
+            <path d="M3 5.5 L17 5.5" />
+            <path d="M3 10 L17 10" />
+            <path d="M3 14.5 L17 14.5" />
+          </svg>
+        </button>
         <a href="#top" id="brand-home" class="wordmark-lockup" aria-label="CORPUS TERRAE">
           <svg class="sutura-mark" viewBox="0 0 140 100" aria-hidden="true">
             <line x1="70" y1="10" x2="70" y2="90" stroke="currentColor" stroke-width="6" stroke-linecap="square" />
@@ -81,6 +106,7 @@
         <button type="button" id="btn-open-staff" class="header-action header-action--staff" hidden>
           Панель магазину
         </button>
+        <button type="button" id="btn-open-track" class="header-action">Відстежити</button>
         <button type="button" id="btn-open-search" class="header-action">Пошук</button>
         <button type="button" id="btn-open-account" class="header-action">Увійти</button>
         <button type="button" id="btn-open-cart" class="header-action header-action--bag">Кошик (0)</button>
@@ -88,13 +114,13 @@
     </header>
 
     <main id="top">
-      <section class="archive-opener" aria-label="LOT 005 BASALT та LOT 004 SUTURA">
+      <section id="archive-opener" class="archive-opener" aria-label="LOT 001 SUTURA">
         <div class="archive-opener__left">
-          <span class="micro-label">LOT 005 · BASALT / LOT 004 · SUTURA</span>
+          <span id="opener-collection-label" class="micro-label">LOT 001 · SUTURA</span>
           <h2 class="archive-opener__title">Колекція</h2>
         </div>
         <div class="archive-opener__meta">
-          <span>INTERACTIVE LAYERING · MMIV</span>
+          <span id="opener-lookbook-count">LOOKBOOK · 06 ОБРАЗІВ</span>
         </div>
       </section>
 
@@ -156,9 +182,9 @@
           <div class="facet-field facet-field--price">
             <span class="micro-label">Ціна, UAH</span>
             <div class="facet-price-pair">
-              <input id="facet-min-price" class="input facet-input tabular" type="number" min="0" step="100" placeholder="Від" aria-label="Мінімальна ціна" />
+              <input id="facet-min-price" class="input facet-input tabular" type="number" min="0" step="100" placeholder="Мін." aria-label="Мінімальна ціна" />
               <span class="facet-price-sep" aria-hidden="true">—</span>
-              <input id="facet-max-price" class="input facet-input tabular" type="number" min="0" step="100" placeholder="До" aria-label="Максимальна ціна" />
+              <input id="facet-max-price" class="input facet-input tabular" type="number" min="0" step="100" placeholder="Макс." aria-label="Максимальна ціна" />
             </div>
           </div>
           <label class="facet-field" for="facet-location">
@@ -179,6 +205,17 @@
           <div id="product-grid" class="product-grid" aria-live="polite"></div>
           <nav id="catalog-pagination" class="catalog-pagination" aria-label="Навігація сторінками" hidden></nav>
         </div>
+      </section>
+
+      <section id="recent-section" class="recent-section" aria-label="Нещодавно переглянуті" hidden>
+        <div class="recent-section__head">
+          <div>
+            <span class="micro-label">Історія перегляду</span>
+            <h2 class="recent-section__title">Нещодавно переглянуті</h2>
+          </div>
+          <button type="button" id="btn-clear-recent" class="text-link">Очистити</button>
+        </div>
+        <div id="recent-grid" class="recent-grid"></div>
       </section>
 
       <section id="boutiques" class="boutiques-section" aria-label="Простори">
@@ -231,6 +268,7 @@
         <div>
           <h3 class="footer-col__title">Інше</h3>
           <ul class="footer-list">
+            <li><button type="button" id="btn-footer-track" class="text-link">Відстежити замовлення</button></li>
             <li><button type="button" id="btn-open-gate" class="text-link">Вхідний екран</button></li>
             <li><button type="button" id="btn-footer-account" class="text-link">Особистий кабінет</button></li>
           </ul>
@@ -266,10 +304,40 @@
       <div class="look-overlay__bar">
         <button type="button" id="btn-back-look" class="look-overlay__back">← Назад</button>
         <h2 id="look-overlay-heading" class="look-overlay__heading">ОБРАЗ</h2>
-        <button type="button" id="btn-close-look" class="close-btn" aria-label="Закрити">×</button>
+        <div class="look-overlay__actions">
+          <button type="button" id="btn-share-look" class="pdp-share-btn" aria-label="Копіювати посилання на образ">
+            <svg
+              class="ct-icon"
+              viewBox="0 0 20 20"
+              width="13"
+              height="13"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linecap="square"
+              stroke-linejoin="miter"
+              aria-hidden="true"
+            >
+              <path d="M8.5 11.5 L11.5 8.5" />
+              <path d="M10.5 6.5 L12.5 4.5 C13.9 3.1 16.1 3.1 17.5 4.5 C18.9 5.9 18.9 8.1 17.5 9.5 L15.5 11.5" />
+              <path d="M9.5 13.5 L7.5 15.5 C6.1 16.9 3.9 16.9 2.5 15.5 C1.1 14.1 1.1 11.9 2.5 10.5 L4.5 8.5" />
+            </svg>
+            <span>Копіювати посилання</span>
+          </button>
+          <button type="button" id="btn-close-look" class="close-btn" aria-label="Закрити">×</button>
+        </div>
       </div>
       <div id="look-overlay-body" class="look-overlay__scroll"></div>
     </div>
+
+    <div
+      id="look-lightbox"
+      class="look-lightbox"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Перегляд фото в повний зріст"
+      hidden
+    ></div>
 
     <div id="checkout-overlay" class="checkout-overlay" role="dialog" aria-modal="true" aria-label="Оформлення замовлення">
       <div class="checkout-bar">
@@ -292,6 +360,61 @@
     <div id="product-modal" class="product-modal" role="dialog" aria-modal="true" aria-label="Товар">
       <div id="product-modal-panel" class="product-modal__panel"></div>
     </div>
+
+    <div id="track-modal" class="track-modal" role="dialog" aria-modal="true" aria-label="Відстеження замовлення">
+      <div class="track-modal__panel">
+        <div class="track-modal__header">
+          <h2 class="drawer__title">Відстежити замовлення</h2>
+          <button type="button" id="btn-close-track" class="close-btn" aria-label="Закрити відстеження">×</button>
+        </div>
+        <div id="track-modal-body" class="track-modal__body"></div>
+      </div>
+    </div>
+
+    <aside id="mobile-nav-drawer" class="drawer drawer--left" role="dialog" aria-modal="true" aria-label="Меню навігації">
+      <div class="drawer__header">
+        <h2 class="drawer__title">Навігація</h2>
+        <button type="button" id="btn-close-menu" class="close-btn" aria-label="Закрити меню">
+          <svg
+            class="ct-icon"
+            viewBox="0 0 20 20"
+            width="16"
+            height="16"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.5"
+            stroke-linecap="square"
+            stroke-linejoin="miter"
+            aria-hidden="true"
+          >
+            <path d="M4.5 4.5 L15.5 15.5" />
+            <path d="M15.5 4.5 L4.5 15.5" />
+          </svg>
+        </button>
+      </div>
+      <div class="drawer__body">
+        <nav class="mobile-nav__section" aria-label="Розділи">
+          <span class="micro-label">Розділи</span>
+          <div class="mobile-nav__links">
+            <button type="button" class="mobile-nav__link" data-nav-target="lookbook">Образи</button>
+            <button type="button" class="mobile-nav__link" data-nav-target="catalog">Каталог</button>
+            <button type="button" class="mobile-nav__link" data-nav-target="boutiques">Простори</button>
+            <button type="button" id="btn-mobile-track" class="mobile-nav__link">Відстежити замовлення</button>
+          </div>
+        </nav>
+        <nav class="mobile-nav__section" aria-label="Категорії каталогу">
+          <span class="micro-label">Категорії</span>
+          <div id="mobile-nav-categories" class="mobile-nav__links">
+            <button type="button" class="mobile-nav__link is-active" data-category="Усі">Усе</button>
+            <button type="button" class="mobile-nav__link" data-category="Верхній одяг">Верхній одяг</button>
+            <button type="button" class="mobile-nav__link" data-category="Штани">Штани</button>
+            <button type="button" class="mobile-nav__link" data-category="Трикотаж і Топи">Трикотаж і Топи</button>
+            <button type="button" class="mobile-nav__link" data-category="Взуття">Взуття</button>
+            <button type="button" class="mobile-nav__link" data-category="Аксесуари">Аксесуари</button>
+          </div>
+        </nav>
+      </div>
+    </aside>
 
     <aside id="cart-drawer" class="drawer" role="dialog" aria-modal="true" aria-label="Кошик">
       <div class="drawer__header">
@@ -323,6 +446,6 @@
     </aside>
 
     <div id="toast-stack" class="toast-stack" aria-live="polite"></div>
-    <script type="module" src="/static/js/app.js"></script>
+    <script type="module" src="/static/js/app.js?v=20261215a"></script>
   </body>
 </html>

@@ -4,6 +4,8 @@
    ========================================================================== */
 
 :root {
+  color-scheme: dark;
+
   /* Surfaces (CENERE: Volcanic Ash & Charcoal Canvas) */
   --bg-canvas: #121110;
   --bg-deep: #0d0c0b;
@@ -28,10 +30,9 @@
   --ink-on-media-muted: rgba(240, 232, 218, 0.78);
   --accent-rust: #9a5236;
   --accent-rust-bg: rgba(154, 82, 54, 0.18);
-  --flash-veil: rgba(234, 225, 211, 0.56);
-  --hotspot-backdrop: rgba(18, 17, 16, 0.86);
-  --hotspot-ring: rgba(234, 225, 211, 0.45);
-  --hotspot-vignette: rgba(8, 7, 6, 0.46);
+  --media-control-bg: rgba(18, 17, 16, 0.78);
+  --media-control-bg-hover: rgba(18, 17, 16, 0.94);
+  --lightbox-backdrop: rgba(8, 7, 6, 0.94);
 
   /* Hairlines */
   --hairline: #2c2824;
@@ -45,6 +46,7 @@
   --status-stock: #7c9a6d;
   --status-stock-bg: #171f14;
   --status-warn: #c78b4b;
+  --status-warn-bg: rgba(199, 139, 75, 0.14);
   --status-info: #c7d1de;
   --status-info-border: #9ba8b8;
 
@@ -77,6 +79,10 @@
   --dur-base: 320ms;
   --dur-slow: 640ms;
 
+  /* Control Vector Icons (Monoline CENERE) */
+  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23bdb3a4' stroke-width='1.5' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M5.5 7.5 L10 12.5 L14.5 7.5'/%3E%3C/svg%3E");
+  --check-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23121110' stroke-width='2' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M3.5 8.5 L6.5 11.5 L12.5 4.5'/%3E%3C/svg%3E");
+
   /* Z-index layers */
   --z-header: 40;
   --z-toolbar: 30;
@@ -84,6 +90,8 @@
   --z-drawer: 60;
   --z-modal: 70;
   --z-search: 80;
+  --z-product-modal: 88;
+  --z-lightbox: 95;
   --z-toast: 100;
   --z-gate: 200;
 }
@@ -132,6 +140,20 @@ textarea {
   font: inherit;
   color: inherit;
   border-radius: 0;
+}
+
+select {
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  appearance: none;
+}
+
+select::-ms-expand {
+  display: none;
+}
+
+select::picker-icon {
+  display: none;
 }
 
 button {
@@ -318,21 +340,22 @@ p {
   background-color: var(--bg-canvas);
   border: 1px solid var(--hairline);
   transition: border-color var(--dur-fast) ease;
+  -webkit-appearance: none;
+  -moz-appearance: none;
   appearance: none;
 }
 
 .select {
-  background-image: linear-gradient(45deg, transparent 50%, var(--ink-primary) 50%),
-    linear-gradient(135deg, var(--ink-primary) 50%, transparent 50%);
-  background-position:
-    calc(100% - 16px) center,
-    calc(100% - 11px) center;
-  background-size:
-    5px 5px,
-    5px 5px;
+  background-image: var(--select-chevron);
+  background-position: right 10px center;
+  background-size: 12px 12px;
   background-repeat: no-repeat;
   padding-right: 32px;
   cursor: pointer;
+}
+
+.select::-ms-expand {
+  display: none;
 }
 
 .input:focus,
@@ -345,11 +368,12 @@ p {
   color: var(--ink-muted);
 }
 
-/* Editorial Toast Stack */
+/* Editorial Toast Stack (anchored below header — never occludes drawer CTAs) */
 .toast-stack {
   position: fixed;
+  top: calc(var(--header-height) + 12px);
   right: var(--container-pad);
-  bottom: 24px;
+  bottom: auto;
   z-index: var(--z-toast);
   display: flex;
   flex-direction: column;
@@ -397,7 +421,7 @@ p {
 @keyframes toast-in {
   from {
     opacity: 0;
-    transform: translateY(12px);
+    transform: translateY(-10px);
   }
   to {
     opacity: 1;

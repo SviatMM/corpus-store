@@ -15,7 +15,7 @@ from services import bank_client
 
 logger = logging.getLogger("corpus.admin_service")
 
-BANK_RECONCILIATION_WINDOW = 25
+BANK_RECONCILIATION_WINDOW = 50
 
 
 def _parse_iso_datetime(raw: object) -> datetime | None:

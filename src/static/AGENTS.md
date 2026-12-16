@@ -17,7 +17,7 @@
 Усі маршрути обгорнуті в `src/static/js/api.js` (Swagger: `http://127.0.0.1:8000/docs`):
 - `GET /api/v1/products?q=&category=&collection=` → опубліковані моделі CORPUS TERRAE (`collections[]`, `variants[]`, `locations[]`)
 - `GET /api/v1/products/{slug}` → `{ product }` (тільки `published`)
-- `GET /api/v1/collections` → опубліковані колекції (`LOT-004`, `CAPSULE-ESS`, ...)
+- `GET /api/v1/collections` → опубліковані колекції (`LOT-001` · `LOT 001 · SUTURA`)
 - `GET /api/v1/lookbooks` → активні образи Lookbook із PostgreSQL (замість хардкоду)
 - `GET /api/v1/locations` → `{ locations }` (`WH-KYIV-HUB` + 4 простори `CORPUS TERRAE Київ / Львів / Одеса / Харків`)
 - `GET /api/v1/categories` → 5 категорій (`Верхній одяг`, `Штани`, `Трикотаж і Топи`, `Взуття`, `Аксесуари`)
@@ -39,6 +39,6 @@
 ## 4. Локальні асети (`/static/assets/`)
 - Відео-гейт: `/static/assets/video/ascent-night.mp4`
 - Логотип SUTURA: `sutura-logo.svg`, `sutura-logo.webp`
-- 6 lookbook-сцен: `look-01-terra-rossa.webp` .. `look-06-atelier-flash.webp`
-- 15 студійних фото: `ct-*.webp`
-- Промокоди: `CORPUS10` (-10% від 2 000), `SUTURA500` (-500 грн від 4 000), `LOT004` (-15% від 10 000), `TERRAE1000` (-1 000 грн від 15 000).
+- 6 lookbook-сцен (`LOT 001 · SUTURA`): `look-01`..`look-03` (`TERRA ROSSA`, `NOCTIS`, `CAM 08/09`) та `look-04`..`look-06` (`EQUUS NIGHT`, `HELI CAMP`, `COULOIR MIST` + `subject-01..03-full.webp`)
+- Студійні фото: `ct-*.webp`
+- Промокоди: `CORPUS10` (-10% від 2 000), `SUTURA500` (-500 грн від 4 000), `LOT001` (-15% від 10 000), `TERRAE1000` (-1 000 грн від 15 000).

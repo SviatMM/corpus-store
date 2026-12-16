@@ -113,16 +113,18 @@ def publish_collection(
     actor: dict,
     req: PublishCollectionRequest,
 ) -> dict:
-    """Атомарно опублікувати колекцію (і чернетки моделей) адміністратором."""
+    """Атомарно опублікувати колекцію (і чернетки моделей та медіа) адміністратором."""
     # 1. Проводимо перевірки готовності, публікацію й запис у Transactional Outbox
     collection, published_count = studio_repo.publish_collection(
         collection_id,
         actor,
         publish_products=req.publish_products,
+        publish_creative=req.publish_creative,
     )
 
-    # 2. Повертаємо результат публікації та лічильник переведених у live товарів
-    return {
+    # 2. Повертаємо результат публікації та лічильники переведених у live сутностей
+    creative_stats = collection.pop("published_creative", None) or {}
+    payload: dict = {
         "collection": collection,
         "published_products_count": published_count,
         "message": (
@@ -130,6 +132,14 @@ def publish_collection(
             f"(опубліковано товарів: {published_count})."
         ),
     }
+    if req.publish_creative:
+        payload["published_looks_count"] = creative_stats.get(
+            "published_looks_count", 0
+        )
+        payload["published_assets_count"] = creative_stats.get(
+            "published_assets_count", 0
+        )
+    return payload
 
 
 def create_product(actor: dict, req: StudioProductCreate) -> dict:

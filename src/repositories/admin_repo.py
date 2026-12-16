@@ -1053,8 +1053,10 @@ def list_all_users() -> list[dict]:
             ORDER BY CASE u.role
                 WHEN 'admin' THEN 0
                 WHEN 'merchandiser' THEN 1
-                WHEN 'manager' THEN 2
-                ELSE 3
+                WHEN 'creative_producer' THEN 2
+                WHEN 'manager' THEN 3
+                WHEN 'model' THEN 4
+                ELSE 5
             END, u.id
             """
         )

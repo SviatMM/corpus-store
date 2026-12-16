@@ -23,6 +23,7 @@ from core.security import (
 )
 from logic.auth import normalize_pib, validate_email_format
 from logic.cart import calculate_subtotal, get_available_stock, validate_cart_quantity
+from logic.catalog import expand_color_filter_values, normalize_catalog_color
 from logic.delivery import (
     FREE_DELIVERY_THRESHOLD,
     STANDARD_DELIVERY_COST,
@@ -516,3 +517,25 @@ def test_studio_media_decoder_verifies_magic_bytes_and_size():
                 data_base64=base64.b64encode(jpeg_raw).decode("ascii"),
             )
         )
+
+
+def test_catalog_color_normalization_deduplicates_bilingual_aliases():
+    """Фасети кольору приводять EN-аліаси до українських назв із двобічним пошуком."""
+    assert normalize_catalog_color("Basalt Black") == "Чорний Базальт"
+    assert normalize_catalog_color("Чорний Базальт") == "Чорний Базальт"
+    assert normalize_catalog_color("Moss Olive") == "Болотний Мох"
+    assert normalize_catalog_color("Basalt / Charcoal") == "Базальт / Графіт"
+    assert normalize_catalog_color("Charcoal / Basalt") == "Базальт / Графіт"
+    assert normalize_catalog_color("  Онікс  ") == "Онікс"
+
+    basalt_group = set(expand_color_filter_values("Чорний Базальт"))
+    assert basalt_group == {"чорний базальт", "basalt black"}
+    assert set(expand_color_filter_values("Basalt Black")) == basalt_group
+
+    combo_group = set(expand_color_filter_values("Базальт / Графіт"))
+    assert combo_group == {
+        "базальт / графіт",
+        "basalt / charcoal",
+        "charcoal / basalt",
+    }
+    assert expand_color_filter_values("Онікс") == ["онікс"]

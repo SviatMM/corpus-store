@@ -121,6 +121,20 @@ def run_crm_orders_sync(limit: int = 500) -> dict:
     }
 
 
+def run_crm_supply_sync(limit: int = 500) -> dict:
+    """Синхронізувати поставки та погрузки store_db у RO-проєкцію CORPUS CRM."""
+    # 1. Збираємо знімок закупівель (PO) і переміщень (Transfers)
+    shipments = crm_outbox_repo.load_backfill_supply_snapshot(limit=limit)
+
+    # 2. Відправляємо пакетний backfill у CORPUS CRM
+    result = crm_client.sync_supply_backfill(shipments)
+    return {
+        **result,
+        "sent_shipments": len(shipments),
+        "crm_public_url": settings.crm_public_url,
+    }
+
+
 def run_crm_outbox_sync(limit: int = 50) -> dict:
     """Вручну прогнати один батч Transactional Outbox Relay у CORPUS CRM."""
     stats = outbox_relay.relay_once(limit=limit)

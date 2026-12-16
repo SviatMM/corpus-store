@@ -83,6 +83,69 @@ class LogoutRequest(BaseModel):
     refresh_token: str | None = Field(default=None, max_length=256)
 
 
+class UpdateProfileRequest(BaseModel):
+    """Схема самостійного оновлення профілю користувача (ПІБ та телефон)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    first_name: str | None = Field(default=None, max_length=80)
+    last_name: str | None = Field(default=None, max_length=80)
+    middle_name: str | None = Field(default=None, max_length=80)
+    phone: str | None = Field(default=None, max_length=32)
+
+    @field_validator("first_name", "last_name")
+    @classmethod
+    def check_name_part(cls, value: str | None) -> str | None:
+        """Очистити ім'я або прізвище й заборонити порожній рядок при передачі."""
+        if value is None:
+            return None
+        clean = value.strip()
+        if not clean:
+            raise ValueError("Ім'я та прізвище не можуть бути порожніми")
+        if len(clean) > 80:
+            raise ValueError("Окремі частини ПІБ не можуть перевищувати 80 символів")
+        return clean
+
+    @field_validator("middle_name")
+    @classmethod
+    def check_middle_name(cls, value: str | None) -> str | None:
+        """Очистити по батькові та перетворити порожній рядок на None."""
+        if value is None:
+            return None
+        clean = value.strip()
+        if len(clean) > 80:
+            raise ValueError("По батькові не може перевищувати 80 символів")
+        return clean or None
+
+    @field_validator("phone")
+    @classmethod
+    def check_phone(cls, value: str | None) -> str | None:
+        """Перевірити коректність телефону (9–15 цифр) або очистити при порожньому."""
+        if value is None:
+            return None
+        clean = value.strip()
+        if not clean:
+            return None
+        if len(clean) > 32:
+            raise ValueError("Телефон не може перевищувати 32 символи")
+        allowed = set("+0123456789 ()-")
+        if any(ch not in allowed for ch in clean):
+            raise ValueError("Телефон містить недопустимі символи")
+        digits = "".join(ch for ch in clean if ch.isdigit())
+        if len(digits) < 9 or len(digits) > 15:
+            raise ValueError("Телефон має містити від 9 до 15 цифр")
+        return clean
+
+
+class ChangePasswordRequest(BaseModel):
+    """Схема зміни пароля автентифікованого користувача."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    current_password: str = Field(min_length=1, max_length=128)
+    new_password: str = Field(min_length=8, max_length=128)
+
+
 class AddressRequest(BaseModel):
     """Схема збереженої адреси доставки з ref-кодами НП та роздільним ПІБ."""
 

@@ -4,7 +4,7 @@
  * promo preview, and single CTA launching Checkout 2.0.
  */
 
-import { api } from "./api.js";
+import { api } from "./api.js?v=20261215a";
 import {
   clearGuestCart,
   el,
@@ -19,7 +19,7 @@ import {
   showToast,
   state,
   writeGuestCart,
-} from "./state.js";
+} from "./state.js?v=20261215a";
 
 const FREE_DELIVERY_THRESHOLD = 4000;
 const BASE_DELIVERY_FEE = 120;
@@ -372,6 +372,44 @@ function buildCartItemRow(item) {
   ]);
 }
 
+function buildShippingProgressBar(subtotal, discount) {
+  if (state.cart.fulfillment_type === "pickup") return null;
+  const effectiveAmount = Math.max(0, Number(subtotal || 0) - Number(discount || 0));
+  const isFree = effectiveAmount >= FREE_DELIVERY_THRESHOLD;
+  const pct = Math.min(100, Math.round((effectiveAmount / FREE_DELIVERY_THRESHOLD) * 100));
+  const remaining = Math.max(0, Math.ceil(FREE_DELIVERY_THRESHOLD - effectiveAmount));
+  const formattedRem = remaining.toString().replace(/\B(?=(\d{3})+(?!\d))/g, " ");
+
+  const fill = el("div", {
+    className: isFree ? "shipping-progress__fill is-free" : "shipping-progress__fill",
+  });
+  fill.style.width = `${pct}%`;
+
+  return el("div", { className: isFree ? "shipping-progress is-free" : "shipping-progress" }, [
+    el("div", { className: "shipping-progress__head" }, [
+      el("span", {
+        text: isFree
+          ? "Безкоштовну доставку активовано · 0 ₴"
+          : `Ще ${formattedRem} ₴ до безкоштовної доставки`,
+      }),
+      el("span", {
+        className: "shipping-progress__pct tabular",
+        text: `${pct}%`,
+      }),
+    ]),
+    el("div", {
+      className: "shipping-progress__track",
+      attrs: {
+        role: "progressbar",
+        "aria-valuenow": String(pct),
+        "aria-valuemin": "0",
+        "aria-valuemax": "100",
+        "aria-label": "Прогрес до безкоштовної доставки",
+      },
+    }, [fill]),
+  ]);
+}
+
 function buildPickupNotice() {
   if (state.cart.fulfillment_type !== "pickup") return null;
   const store = state.locations.find(
@@ -454,6 +492,28 @@ export function renderCartDrawer() {
     await refreshCart({ fromUserPromoAction: true });
   };
 
+  const promoHint = !state.cart.promo_code
+    ? el("div", { className: "promo-hint" }, [
+        el("span", {}, [
+          "Промокод для першого замовлення від 2 000 ₴: ",
+          el("span", { className: "promo-hint__code", text: "CORPUS10" }),
+          " (−10%)",
+        ]),
+        el("button", {
+          className: "text-link",
+          text: "Застосувати",
+          attrs: { type: "button" },
+          on: {
+            click: async () => {
+              promoInput.value = "CORPUS10";
+              persistPromoInput("CORPUS10");
+              await refreshCart({ fromUserPromoAction: true });
+            },
+          },
+        }),
+      ])
+    : null;
+
   const promoBlock = el("div", { className: "section-block" }, [
     el("div", { className: "promo-row" }, [
       promoInput,
@@ -472,8 +532,12 @@ export function renderCartDrawer() {
             text: `Промокод ${state.cart.promo_code}: −${formatUAH(state.cart.discount_amount)}`,
           })
         : null,
+    promoHint,
   ]);
 
+  const subtotal = Number(state.cart.subtotal || 0);
+  const discount = Number(state.cart.discount_amount || 0);
+  const shippingProgress = buildShippingProgressBar(subtotal, discount);
   const pickupNotice = buildPickupNotice();
   const itemsWrap = el(
     "div",
@@ -482,11 +546,9 @@ export function renderCartDrawer() {
   );
 
   body.replaceChildren(
-    ...[pickupNotice, itemsWrap, promoBlock].filter(Boolean),
+    ...[shippingProgress, pickupNotice, itemsWrap, promoBlock].filter(Boolean),
   );
 
-  const subtotal = Number(state.cart.subtotal || 0);
-  const discount = Number(state.cart.discount_amount || 0);
   const deliveryCost = Number(state.cart.delivery_cost || 0);
   const total = Number(state.cart.total || Math.max(0, subtotal - discount) + deliveryCost);
   const isPickup = state.cart.fulfillment_type === "pickup";

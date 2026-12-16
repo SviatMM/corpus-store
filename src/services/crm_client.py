@@ -140,6 +140,16 @@ def sync_orders_backfill(orders: list[dict]) -> dict:
     )
 
 
+def sync_supply_backfill(shipments: list[dict]) -> dict:
+    """Передати пакетний знімок поставок і погрузок у RO-проєкцію CORPUS CRM."""
+    return _call_crm_api(
+        "POST",
+        "/api/v1/sync/supply",
+        {"shipments": shipments},
+        timeout=15,
+    )
+
+
 def subscribe_back_in_stock(payload: dict) -> dict:
     """Створити підписку Back-in-Stock у CORPUS CRM."""
     return _call_crm_api("POST", "/api/v1/internal/back-in-stock", payload)

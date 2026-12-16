@@ -1,4 +1,57 @@
-"""Пошук і ранжування моделей колекції з урахуванням залишків по точках."""
+"""Пошук, нормалізація фасетів кольору й ранжування моделей колекції."""
+
+_COLOR_CANONICAL_BY_ALIAS: dict[str, str] = {
+    "ash / rust": "Попіл / Іржа",
+    "basalt / charcoal": "Базальт / Графіт",
+    "basalt / moss olive": "Базальт / Болотний Мох",
+    "basalt / rust": "Базальт / Іржа",
+    "basalt black": "Чорний Базальт",
+    "basalt matte": "Матовий Базальт",
+    "bone / ash": "Кістка / Попіл",
+    "bone / basalt": "Кістка / Базальт",
+    "chalk / bone": "Крейда / Кістка",
+    "chalk white": "Крейдяний Білий",
+    "charcoal": "Вугільний Графіт",
+    "charcoal / basalt": "Базальт / Графіт",
+    "ice ash": "Крижаний Попіл",
+    "moss / ash": "Болотний Мох / Попіл",
+    "moss olive": "Болотний Мох",
+    "obsidian": "Темний Обсидіан",
+    "smoked mirror": "Димчасте Дзеркало",
+}
+
+_COLOR_ALIASES_BY_CANONICAL: dict[str, tuple[str, ...]] = {}
+for _alias, _canonical in _COLOR_CANONICAL_BY_ALIAS.items():
+    _key = _canonical.casefold()
+    _existing = _COLOR_ALIASES_BY_CANONICAL.get(_key, (_key,))
+    if _alias not in _existing:
+        _COLOR_ALIASES_BY_CANONICAL[_key] = (*_existing, _alias)
+
+
+def normalize_catalog_color(color: str) -> str:
+    """Привести сиру назву кольору з БД до канонічної української мітки фасета."""
+    # 1. Прибираємо зайві пробіли та перевіряємо мапу двомовних аліасів
+    clean = " ".join(color.strip().split())
+    if not clean:
+        return ""
+    return _COLOR_CANONICAL_BY_ALIAS.get(clean.casefold(), clean)
+
+
+def expand_color_filter_values(color: str) -> list[str]:
+    """Повернути еквівалентні значення кольору в нижньому регістрі для SQL-фільтра."""
+    # 1. Визначаємо канонічну назву для запиту (працює і для UK, і для EN-аліасів)
+    clean = " ".join(color.strip().split())
+    if not clean:
+        return []
+    canonical = normalize_catalog_color(clean)
+    canonical_lower = canonical.casefold()
+
+    # 2. Збираємо всі відомі аліаси групи без дублікатів (зберігаючи і вихідний запит)
+    aliases = list(_COLOR_ALIASES_BY_CANONICAL.get(canonical_lower, (canonical_lower,)))
+    raw_lower = clean.casefold()
+    if raw_lower not in aliases:
+        aliases.append(raw_lower)
+    return aliases
 
 
 def rank_search_results(products: list[dict], query: str) -> list[dict]:

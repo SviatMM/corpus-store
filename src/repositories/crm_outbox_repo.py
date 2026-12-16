@@ -24,7 +24,11 @@ CRM_RELAY_EVENT_TYPES: tuple[str, ...] = (
     "payment.failed",
     "receipt.issued",
     "collection.published",
+    "supply.created",
+    "supply.status_updated",
     "supply.received",
+    "stock.transfer_created",
+    "stock.transfer_updated",
     "stock.transferred",
 )
 
@@ -454,6 +458,218 @@ def load_backfill_orders_snapshot(limit: int = 500) -> list[dict]:
             }
             for r in orders_rows
         ]
+
+
+def load_backfill_supply_snapshot(limit: int = 500) -> list[dict]:
+    """Завантажити знімок поставок (PO) та погрузок (Transfers) для CRM."""
+    with get_connection() as conn, conn.cursor() as cur:
+        # 1. Завантажуємо закупівлі від фабрик (purchase_orders)
+        cur.execute(
+            """
+            SELECT po.id AS external_id,
+                   po.status,
+                   po.total_cost_usd,
+                   po.currency,
+                   po.ordered_at,
+                   po.expected_arrival_at,
+                   po.received_at,
+                   po.notes,
+                   s.name AS origin_name,
+                   s.country AS origin_country,
+                   l.name AS destination_name,
+                   l.city AS destination_city,
+                   COALESCE(u.full_name, '') AS created_by_name
+            FROM purchase_orders po
+            JOIN suppliers s ON s.id = po.supplier_id
+            JOIN locations l ON l.id = po.destination_location_id
+            LEFT JOIN users u ON u.id = po.created_by_user_id
+            ORDER BY po.id DESC
+            LIMIT %s
+            """,
+            (limit,),
+        )
+        po_rows = cur.fetchall()
+        items_by_po: dict[int, list[dict]] = {}
+        if po_rows:
+            po_ids = [int(r["external_id"]) for r in po_rows]
+            cur.execute(
+                """
+                SELECT poi.purchase_order_id, pv.sku, p.name AS product_name,
+                       pv.size, pv.color, poi.quantity_ordered, poi.unit_cost_usd
+                FROM purchase_order_items poi
+                JOIN product_variants pv ON pv.id = poi.variant_id
+                JOIN products p ON p.id = pv.product_id
+                WHERE poi.purchase_order_id = ANY(%s)
+                ORDER BY poi.purchase_order_id ASC, poi.id ASC
+                """,
+                (po_ids,),
+            )
+            for item_row in cur.fetchall():
+                pid = int(item_row["purchase_order_id"])
+                items_by_po.setdefault(pid, []).append(
+                    {
+                        "sku": item_row["sku"],
+                        "product_name": item_row["product_name"],
+                        "size": item_row["size"],
+                        "color": item_row["color"],
+                        "quantity": int(item_row["quantity_ordered"]),
+                        "unit_cost_usd": str(
+                            Decimal(str(item_row["unit_cost_usd"])).quantize(
+                                _TWO_DP, rounding=ROUND_HALF_UP
+                            )
+                        ),
+                    }
+                )
+
+        # 2. Завантажуємо внутрішні погрузки Склад -> Магазини (Header + Line Items)
+        cur.execute(
+            """
+            SELECT st.id AS external_id,
+                   st.status,
+                   st.quantity,
+                   st.created_at AS ordered_at,
+                   st.expected_arrival_at,
+                   st.received_at,
+                   st.notes,
+                   lf.name AS origin_name,
+                   lf.city AS origin_country,
+                   lt.name AS destination_name,
+                   lt.city AS destination_city,
+                   pv.sku,
+                   p.name AS product_name,
+                   pv.size,
+                   pv.color,
+                   COALESCE(u.full_name, '') AS created_by_name
+            FROM stock_transfers st
+            JOIN locations lf ON lf.id = st.from_location_id
+            JOIN locations lt ON lt.id = st.to_location_id
+            LEFT JOIN product_variants pv ON pv.id = st.variant_id
+            LEFT JOIN products p ON p.id = pv.product_id
+            LEFT JOIN users u ON u.id = st.created_by_user_id
+            ORDER BY st.id DESC
+            LIMIT %s
+            """,
+            (limit,),
+        )
+        tr_rows = cur.fetchall()
+        items_by_tr: dict[int, list[dict]] = {}
+        if tr_rows:
+            tr_ids = [int(r["external_id"]) for r in tr_rows]
+            cur.execute(
+                """
+                SELECT sti.transfer_id, pv.sku, p.name AS product_name,
+                       pv.size, pv.color, sti.quantity
+                FROM stock_transfer_items sti
+                JOIN product_variants pv ON pv.id = sti.variant_id
+                JOIN products p ON p.id = pv.product_id
+                WHERE sti.transfer_id = ANY(%s)
+                ORDER BY sti.transfer_id ASC, sti.id ASC
+                """,
+                (tr_ids,),
+            )
+            for item_row in cur.fetchall():
+                tid = int(item_row["transfer_id"])
+                items_by_tr.setdefault(tid, []).append(
+                    {
+                        "sku": item_row["sku"],
+                        "product_name": item_row["product_name"],
+                        "size": item_row["size"],
+                        "color": item_row["color"],
+                        "quantity": int(item_row["quantity"]),
+                        "unit_cost_usd": None,
+                    }
+                )
+
+        # 3. Об'єднуємо обидва потоки у єдиний контракт SupplyShipmentItem
+        shipments: list[dict] = []
+        for r in po_rows:
+            po_id = int(r["external_id"])
+            po_items = items_by_po.get(po_id, [])
+            shipments.append(
+                {
+                    "shipment_kind": "purchase_order",
+                    "external_id": po_id,
+                    "reference_code": f"PO-{po_id:04d}",
+                    "status": str(r["status"]),
+                    "origin_name": str(r["origin_name"]),
+                    "origin_country": str(r["origin_country"] or ""),
+                    "destination_name": str(r["destination_name"]),
+                    "destination_city": str(r["destination_city"] or ""),
+                    "total_units": sum(int(i["quantity"]) for i in po_items),
+                    "total_cost_usd": str(
+                        Decimal(str(r["total_cost_usd"])).quantize(
+                            _TWO_DP, rounding=ROUND_HALF_UP
+                        )
+                    ),
+                    "currency": str(r["currency"] or "USD"),
+                    "notes": str(r["notes"] or ""),
+                    "created_by_name": str(r["created_by_name"] or ""),
+                    "items_summary": po_items,
+                    "ordered_at": (
+                        r["ordered_at"].isoformat() if r["ordered_at"] else None
+                    ),
+                    "expected_arrival_at": (
+                        r["expected_arrival_at"].isoformat()
+                        if r["expected_arrival_at"]
+                        else None
+                    ),
+                    "received_at": (
+                        r["received_at"].isoformat() if r["received_at"] else None
+                    ),
+                }
+            )
+
+        for r in tr_rows:
+            tr_id = int(r["external_id"])
+            tr_items = items_by_tr.get(tr_id)
+            if not tr_items and r.get("sku"):
+                tr_items = [
+                    {
+                        "sku": r["sku"],
+                        "product_name": r["product_name"],
+                        "size": r["size"],
+                        "color": r["color"],
+                        "quantity": int(r["quantity"]),
+                        "unit_cost_usd": None,
+                    }
+                ]
+            tr_items = tr_items or []
+            total_units = (
+                sum(int(i["quantity"]) for i in tr_items)
+                if tr_items
+                else int(r["quantity"])
+            )
+            shipments.append(
+                {
+                    "shipment_kind": "stock_transfer",
+                    "external_id": tr_id,
+                    "reference_code": f"TR-{tr_id:04d}",
+                    "status": str(r["status"]),
+                    "origin_name": str(r["origin_name"]),
+                    "origin_country": str(r["origin_country"] or ""),
+                    "destination_name": str(r["destination_name"]),
+                    "destination_city": str(r["destination_city"] or ""),
+                    "total_units": total_units,
+                    "total_cost_usd": "0.00",
+                    "currency": "UAH",
+                    "notes": str(r["notes"] or ""),
+                    "created_by_name": str(r["created_by_name"] or ""),
+                    "items_summary": tr_items,
+                    "ordered_at": (
+                        r["ordered_at"].isoformat() if r["ordered_at"] else None
+                    ),
+                    "expected_arrival_at": (
+                        r["expected_arrival_at"].isoformat()
+                        if r["expected_arrival_at"]
+                        else None
+                    ),
+                    "received_at": (
+                        r["received_at"].isoformat() if r["received_at"] else None
+                    ),
+                }
+            )
+
+        return shipments
 
 
 def get_published_variant_meta(variant_id: int) -> dict | None:

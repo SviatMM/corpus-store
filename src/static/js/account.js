@@ -8,10 +8,10 @@
  * 100% XSS-safe DOM rendering via el() & textContent.
  */
 
-import { loadAdminTabData, renderStaffPanel } from "./admin.js";
-import { api } from "./api.js";
-import { createIcon } from "./icons.js";
-import { syncGuestCartToServer } from "./cart.js";
+import { loadAdminTabData, renderStaffPanel } from "./admin.js?v=20261215a";
+import { api } from "./api.js?v=20261215a";
+import { createIcon } from "./icons.js?v=20261215a";
+import { syncGuestCartToServer } from "./cart.js?v=20261215a";
 import {
   clearAuthSession,
   composeFullName,
@@ -37,14 +37,25 @@ import {
   resolveProductImage,
   saveAuthSession,
   showToast,
+  splitUserName,
   state,
-} from "./state.js";
-import { loadStudioOverview, renderStudioPanel } from "./studio.js";
+} from "./state.js?v=20261215a";
+import { loadStudioOverview, renderStudioPanel } from "./studio.js?v=20261215a";
 
 let actions = null;
 let confirmCancelOrderId = null;
 let confirmCancelTimer = null;
 let reservationTimer = null;
+let editProfileOpen = false;
+let changePasswordOpen = false;
+
+const trackModalState = {
+  orderId: "",
+  contact: "",
+  loading: false,
+  error: "",
+  result: null,
+};
 
 export function stopReservationCountdown() {
   if (reservationTimer !== null) {
@@ -55,6 +66,8 @@ export function stopReservationCountdown() {
 
 registerAuthResetListener(() => {
   stopReservationCountdown();
+  editProfileOpen = false;
+  changePasswordOpen = false;
 });
 
 function formatRemainingMMSS(msRemaining) {
@@ -301,9 +314,9 @@ function renderOrdersTab(container) {
 const ORDER_PROGRESS_STEPS = [
   { key: "pending", label: "Створено" },
   { key: "paid", label: "Оплачено" },
-  { key: "packing", label: "Пакується" },
-  { key: "shipped", label: "У дорозі" },
-  { key: "delivered", label: "Отримано" },
+  { key: "packing", label: "Пакування" },
+  { key: "shipped", label: "Відправлено" },
+  { key: "delivered", label: "Доставлено" },
 ];
 
 const TERMINAL_STATUS_LABELS = {
@@ -904,6 +917,281 @@ function renderProfileTab(container) {
 
   const userSection = el("section", { className: "section-block" }, userCardChildren);
 
+  // Self-service Edit Profile & Change Password collapsible panels
+  const parsedName = splitUserName(state.user);
+  const editLastInput = el("input", {
+    className: "input",
+    attrs: {
+      type: "text",
+      maxlength: "80",
+      value: parsedName.lastName,
+      placeholder: "Прізвище",
+      required: true,
+    },
+  });
+  const editFirstInput = el("input", {
+    className: "input",
+    attrs: {
+      type: "text",
+      maxlength: "80",
+      value: parsedName.firstName,
+      placeholder: "Ім'я",
+      required: true,
+    },
+  });
+  const editMiddleInput = el("input", {
+    className: "input",
+    attrs: {
+      type: "text",
+      maxlength: "80",
+      value: parsedName.middleName,
+      placeholder: "По батькові (необов'язково)",
+    },
+  });
+  const editPhoneInput = el("input", {
+    className: "input tabular",
+    attrs: {
+      type: "tel",
+      maxlength: "32",
+      value: state.user.phone ? formatUaPhoneDisplay(state.user.phone) : "",
+      placeholder: "+380 67 000 00 00",
+    },
+    on: {
+      input: (e) => {
+        e.target.value = formatUaPhoneDisplay(e.target.value);
+      },
+    },
+  });
+  const editErrEl = el("div", { className: "inline-error", attrs: { hidden: true } });
+  const editSaveBtn = el("button", {
+    className: "btn btn--primary btn--sm form-full",
+    text: "Зберегти профіль",
+    attrs: { type: "submit" },
+  });
+
+  const editProfileForm = el(
+    "form",
+    {
+      className: "form-grid",
+      on: {
+        submit: async (evt) => {
+          evt.preventDefault();
+          editErrEl.hidden = true;
+          const fn = editFirstInput.value.trim();
+          const ln = editLastInput.value.trim();
+          const mn = editMiddleInput.value.trim();
+          const rawPhone = editPhoneInput.value.trim();
+          if (!fn || !ln) {
+            editErrEl.textContent = "Вкажіть ім'я та прізвище.";
+            editErrEl.hidden = false;
+            return;
+          }
+          if (rawPhone && !isValidUaPhone(rawPhone)) {
+            editErrEl.textContent = "Невірний формат телефону. Очікується +380 XX XXX XX XX.";
+            editErrEl.hidden = false;
+            return;
+          }
+          editSaveBtn.disabled = true;
+          try {
+            const res = await api.updateProfile({
+              first_name: fn,
+              last_name: ln,
+              middle_name: mn || null,
+              phone: rawPhone ? normalizeUaPhoneE164(rawPhone) : null,
+            });
+            saveAuthSession({
+              user: res.user,
+              addresses: Array.isArray(res.addresses) ? res.addresses : state.addresses,
+            });
+            editProfileOpen = false;
+            actions.updateHeaderUI();
+            renderAccountDrawer();
+            showToast("Профіль оновлено");
+          } catch (err) {
+            editErrEl.textContent = err.message || "Не вдалося оновити профіль";
+            editErrEl.hidden = false;
+            editSaveBtn.disabled = false;
+          }
+        },
+      },
+    },
+    [
+      el("label", { className: "field" }, [
+        el("span", { className: "field__label", text: "Прізвище *" }),
+        editLastInput,
+      ]),
+      el("label", { className: "field" }, [
+        el("span", { className: "field__label", text: "Ім'я *" }),
+        editFirstInput,
+      ]),
+      el("label", { className: "field form-full" }, [
+        el("span", { className: "field__label", text: "По батькові" }),
+        editMiddleInput,
+      ]),
+      el("label", { className: "field form-full" }, [
+        el("span", { className: "field__label", text: "Телефон" }),
+        editPhoneInput,
+      ]),
+      el("div", { className: "form-full" }, [editErrEl]),
+      editSaveBtn,
+    ],
+  );
+
+  const editAccordion = el("div", { className: "account-accordion" }, [
+    el(
+      "button",
+      {
+        className: "account-accordion__btn",
+        attrs: { type: "button", "aria-expanded": String(editProfileOpen) },
+        on: {
+          click: () => {
+            editProfileOpen = !editProfileOpen;
+            renderAccountDrawer();
+          },
+        },
+      },
+      [
+        el("span", { className: "analytics-row__left" }, [
+          createIcon("edit", 13),
+          el("span", { text: "Редагувати профіль" }),
+        ]),
+        el("span", { text: editProfileOpen ? "−" : "+" }),
+      ],
+    ),
+    editProfileOpen
+      ? el("div", { className: "account-accordion__body" }, [editProfileForm])
+      : null,
+  ]);
+
+  const curPassInput = el("input", {
+    className: "input",
+    attrs: {
+      type: "password",
+      autocomplete: "current-password",
+      placeholder: "Поточний пароль",
+      required: true,
+    },
+  });
+  const newPassInput = el("input", {
+    className: "input",
+    attrs: {
+      type: "password",
+      autocomplete: "new-password",
+      minlength: "8",
+      placeholder: "Новий пароль (мін. 8 символів)",
+      required: true,
+    },
+  });
+  const confirmPassInput = el("input", {
+    className: "input",
+    attrs: {
+      type: "password",
+      autocomplete: "new-password",
+      minlength: "8",
+      placeholder: "Повторіть новий пароль",
+      required: true,
+    },
+  });
+  const passErrEl = el("div", { className: "inline-error", attrs: { hidden: true } });
+  const passSaveBtn = el("button", {
+    className: "btn btn--outline btn--sm btn--full",
+    text: "Оновити пароль",
+    attrs: { type: "submit" },
+  });
+
+  const passwordForm = el(
+    "form",
+    {
+      className: "form-stack",
+      on: {
+        submit: async (evt) => {
+          evt.preventDefault();
+          passErrEl.hidden = true;
+          const curPass = curPassInput.value;
+          const nextPass = newPassInput.value;
+          const confirmPass = confirmPassInput.value;
+          if (nextPass.length < 8) {
+            passErrEl.textContent = "Новий пароль має містити щонайменше 8 символів.";
+            passErrEl.hidden = false;
+            return;
+          }
+          if (nextPass !== confirmPass) {
+            passErrEl.textContent = "Новий пароль і підтвердження не збігаються.";
+            passErrEl.hidden = false;
+            return;
+          }
+          passSaveBtn.disabled = true;
+          try {
+            await api.changePassword({
+              current_password: curPass,
+              new_password: nextPass,
+            });
+            curPassInput.value = "";
+            newPassInput.value = "";
+            confirmPassInput.value = "";
+            changePasswordOpen = false;
+            renderAccountDrawer();
+            showToast("Пароль успішно змінено");
+          } catch (err) {
+            passErrEl.textContent = err.message || "Не вдалося змінити пароль";
+            passErrEl.hidden = false;
+            passSaveBtn.disabled = false;
+          }
+        },
+      },
+    },
+    [
+      el("label", { className: "field" }, [
+        el("span", { className: "field__label", text: "Поточний пароль *" }),
+        curPassInput,
+      ]),
+      el("label", { className: "field" }, [
+        el("span", { className: "field__label", text: "Новий пароль *" }),
+        newPassInput,
+      ]),
+      el("label", { className: "field" }, [
+        el("span", { className: "field__label", text: "Підтвердження пароля *" }),
+        confirmPassInput,
+      ]),
+      passErrEl,
+      passSaveBtn,
+    ],
+  );
+
+  const passwordAccordion = el("div", { className: "account-accordion" }, [
+    el(
+      "button",
+      {
+        className: "account-accordion__btn",
+        attrs: { type: "button", "aria-expanded": String(changePasswordOpen) },
+        on: {
+          click: () => {
+            changePasswordOpen = !changePasswordOpen;
+            renderAccountDrawer();
+          },
+        },
+      },
+      [
+        el("span", { className: "analytics-row__left" }, [
+          createIcon("lock", 13),
+          el("span", { text: "Змінити пароль" }),
+        ]),
+        el("span", { text: changePasswordOpen ? "−" : "+" }),
+      ],
+    ),
+    changePasswordOpen
+      ? el("div", { className: "account-accordion__body" }, [passwordForm])
+      : null,
+  ]);
+
+  const settingsSection = el("section", { className: "section-block" }, [
+    el("div", { className: "section-block__head" }, [
+      el("h3", { className: "section-block__title", text: "Керування профілем і безпекою" }),
+    ]),
+    editAccordion,
+    passwordAccordion,
+  ]);
+
   // Saved delivery addresses (all carriers + Set Default + Delete)
   const addressNodes = state.addresses.length
     ? state.addresses.map((addr) => {
@@ -1077,7 +1365,7 @@ function renderProfileTab(container) {
     addrForm,
   ]);
 
-  container.replaceChildren(userSection, addressSection, addAddressSection);
+  container.replaceChildren(userSection, settingsSection, addressSection, addAddressSection);
 }
 
 function buildAuthBlock() {
@@ -1358,15 +1646,15 @@ function renderSupportTab(container) {
     el("option", { text: "Загальне питання (без замовлення)", attrs: { value: "" } }),
     ...(state.orders || []).map((o) =>
       el("option", {
-        text: `Замовлення №${o.id} · ${formatMoney(o.total)}`,
+        text: `Замовлення №${o.id} · ${formatUAH(o.total)}`,
         attrs: { value: String(o.id) },
       }),
     ),
   ];
-  const orderSelect = el("select", { className: "input" }, orderOptions);
+  const orderSelect = el("select", { className: "select" }, orderOptions);
   const categorySelect = el(
     "select",
-    { className: "input" },
+    { className: "select" },
     [
       ["order", "Замовлення"],
       ["delivery", "Доставка"],
@@ -1501,7 +1789,67 @@ function renderSupportTab(container) {
       )
     : [el("p", { className: "inline-note", text: "Персональних сповіщень поки немає." })];
 
+  const bisSubs = (state.backInStockSubscriptions || []).filter(
+    (s) => s && s.status !== "cancelled",
+  );
+  const bisNodes = bisSubs.length
+    ? bisSubs.map((sub) => {
+        const unsubBtn = el("button", {
+          className: "btn btn--subtle btn--sm",
+          text: "Відписатися",
+          attrs: { type: "button" },
+          on: {
+            click: async () => {
+              unsubBtn.disabled = true;
+              try {
+                const res = await api.unsubscribeBackInStock(sub.variant_id);
+                state.backInStockVariantIds = new Set(
+                  (res.variant_ids || []).map(Number),
+                );
+                state.backInStockSubscriptions = (
+                  state.backInStockSubscriptions || []
+                ).filter((item) => Number(item.variant_id) !== Number(sub.variant_id));
+                renderAccountDrawer();
+                showToast("Підписку Back-in-Stock скасовано");
+              } catch (err) {
+                showToast(err.message || "Не вдалося скасувати підписку", { type: "error" });
+                unsubBtn.disabled = false;
+              }
+            },
+          },
+        });
+        const statusLabel = sub.status === "notified" ? "Надійшло" : "Очікується";
+        const statusCls =
+          sub.status === "notified"
+            ? "status-badge status-badge--paid"
+            : "status-badge status-badge--info";
+        return el("article", { className: "bis-card" }, [
+          el("div", { className: "bis-card__meta" }, [
+            el("strong", { text: sub.product_name || `SKU #${sub.variant_id}` }),
+            el("span", {
+              className: "inline-note tabular",
+              text: `${sub.size || ""} · ${sub.color || ""}${sub.sku ? ` · ${sub.sku}` : ""}`,
+            }),
+            el("span", { className: statusCls, text: statusLabel }),
+          ]),
+          unsubBtn,
+        ]);
+      })
+    : [
+        el("p", {
+          className: "inline-note",
+          text: "Активних підписок на появу розмірів поки немає.",
+        }),
+      ];
+
   container.replaceChildren(
+    el("section", { className: "section-block" }, [
+      el("span", {
+        className: "micro-label",
+        text: `Очікування наявності · Back-in-Stock (${bisSubs.length})`,
+      }),
+      ...bisNodes,
+    ]),
     el("section", { className: "section-block" }, [ticketForm]),
     el("section", { className: "section-block" }, [
       el("span", { className: "micro-label", text: `Мої звернення (${tickets.length})` }),
@@ -1515,4 +1863,190 @@ function renderSupportTab(container) {
       ...notifNodes,
     ]),
   );
+}
+
+/* ==========================================================================
+   PUBLIC GUEST ORDER TRACKING MODAL (POST /api/v1/orders/track)
+   ========================================================================== */
+
+export function renderTrackOrderModal() {
+  const body = document.getElementById("track-modal-body");
+  if (!body) return;
+
+  const orderIdInput = el("input", {
+    className: "input tabular",
+    attrs: {
+      type: "number",
+      min: "1",
+      step: "1",
+      placeholder: "Напр., 172",
+      value: trackModalState.orderId,
+      required: true,
+    },
+    on: {
+      input: (e) => {
+        trackModalState.orderId = e.target.value;
+      },
+    },
+  });
+
+  const contactInput = el("input", {
+    className: "input",
+    attrs: {
+      type: "text",
+      placeholder: "name@email.com або +380...",
+      value: trackModalState.contact,
+      required: true,
+    },
+    on: {
+      input: (e) => {
+        trackModalState.contact = e.target.value;
+      },
+    },
+  });
+
+  const submitBtn = el("button", {
+    className: "btn btn--primary btn--full",
+    text: trackModalState.loading ? "Перевіряємо..." : "Перевірити статус",
+    attrs: { type: "submit", disabled: trackModalState.loading },
+  });
+
+  const form = el(
+    "form",
+    {
+      className: "form-stack",
+      on: {
+        submit: async (evt) => {
+          evt.preventDefault();
+          const numId = Number(orderIdInput.value.trim());
+          const cleanContact = contactInput.value.trim();
+          if (!Number.isInteger(numId) || numId <= 0 || cleanContact.length < 3) {
+            trackModalState.error = "Вкажіть коректний номер замовлення та email або телефон.";
+            trackModalState.result = null;
+            renderTrackOrderModal();
+            return;
+          }
+          trackModalState.orderId = String(numId);
+          trackModalState.contact = cleanContact;
+          trackModalState.loading = true;
+          trackModalState.error = "";
+          renderTrackOrderModal();
+
+          try {
+            const data = await api.trackOrder({ order_id: numId, contact: cleanContact });
+            trackModalState.result = data;
+            trackModalState.error = "";
+          } catch (err) {
+            trackModalState.result = null;
+            trackModalState.error =
+              err.message || "Замовлення не знайдено або контакт не збігається";
+          } finally {
+            trackModalState.loading = false;
+            renderTrackOrderModal();
+          }
+        },
+      },
+    },
+    [
+      el("p", {
+        className: "inline-note",
+        text: "Введіть номер замовлення та email або номер телефону, вказаний при оформленні.",
+      }),
+      el("div", { className: "form-grid" }, [
+        el("label", { className: "field" }, [
+          el("span", { className: "field__label", text: "Номер замовлення *" }),
+          orderIdInput,
+        ]),
+        el("label", { className: "field" }, [
+          el("span", { className: "field__label", text: "Email або телефон *" }),
+          contactInput,
+        ]),
+      ]),
+      trackModalState.error
+        ? el("div", { className: "bank-error", text: trackModalState.error })
+        : null,
+      submitBtn,
+    ],
+  );
+
+  const nodes = [form];
+
+  if (trackModalState.result) {
+    const tr = trackModalState.result;
+    const statusInfo = ORDER_STATUS_META[tr.status] || {
+      label: formatOrderStatus(tr.status),
+      cls: "status-badge",
+    };
+
+    const metaRows = [];
+    const isPickup = tr.fulfillment_type === "pickup";
+    metaRows.push(
+      el("div", {
+        text: isPickup
+          ? `Отримання: Самовивіз${tr.delivery_city ? ` · ${tr.delivery_city}` : ""}`
+          : `Доставка: ${formatCarrierLabel(tr.carrier)}${tr.delivery_city ? ` · ${tr.delivery_city}` : ""}`,
+      }),
+    );
+    if (tr.tracking_number) {
+      metaRows.push(
+        el("div", {}, [
+          isPickup ? "Код самовивозу: " : "ТТН: ",
+          el("span", { className: "order-code tabular", text: tr.tracking_number }),
+        ]),
+      );
+    }
+
+    const itemRows = (tr.items || []).map((item) =>
+      el("div", { className: "order-line" }, [
+        el("span", { text: `${item.name} (${item.size}) × ${item.qty}` }),
+        el("span", { className: "tabular", text: formatUAH(item.price * item.qty) }),
+      ]),
+    );
+
+    const historyNodes =
+      Array.isArray(tr.status_history) && tr.status_history.length
+        ? el("div", {}, [
+            el("span", { className: "micro-label", text: "Історія статусів" }),
+            el(
+              "div",
+              { className: "track-history-list" },
+              tr.status_history.map((h) =>
+                el("div", { className: "track-history-row" }, [
+                  el("span", {
+                    text: h.from_status
+                      ? `${formatOrderStatus(h.from_status)} → ${formatOrderStatus(h.to_status)}`
+                      : formatOrderStatus(h.to_status),
+                  }),
+                  el("span", {
+                    className: "tabular",
+                    text: formatDateTime(h.created_at),
+                  }),
+                ]),
+              ),
+            ),
+          ])
+        : null;
+
+    nodes.push(
+      el("div", { className: "track-result" }, [
+        el("div", { className: "order-card__head" }, [
+          el("div", {}, [
+            el("div", { className: "section-block__title", text: `Замовлення №${tr.order_id}` }),
+            el("div", { className: "inline-note", text: formatDateTime(tr.created_at) }),
+          ]),
+          el("span", { className: statusInfo.cls, text: statusInfo.label }),
+        ]),
+        buildOrderProgressStepper({ status: tr.status }),
+        el("div", { className: "order-meta-grid" }, metaRows),
+        el("div", { className: "order-lines" }, itemRows),
+        el("div", { className: "totals-row totals-row--grand" }, [
+          el("span", { text: "Разом" }),
+          el("span", { className: "tabular", text: formatUAH(tr.total) }),
+        ]),
+        historyNodes,
+      ]),
+    );
+  }
+
+  body.replaceChildren(...nodes);
 }

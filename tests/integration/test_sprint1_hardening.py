@@ -1172,8 +1172,10 @@ def test_m01_promo_usage_released_on_cancel_expire_and_no_invalid_leak() -> None
 def test_h05_reconciliation_aligns_window_and_admin_js_handles_zero_checksum(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Звірка обмежується вікном 25 інвойсів банку; admin.js показує checksum 0.0."""
-    # 1. Arrange: імітуємо 25 свіжих інвойсів у банку і 1 старіший поза вікном
+    """Звірка обмежується вікном 50 інвойсів банку; admin.js показує checksum 0.0."""
+    # 1. Arrange: імітуємо 50 свіжих інвойсів у банку і 1 старіший поза вікном
+    window = admin_service.BANK_RECONCILIATION_WINDOW
+    assert window == 50
     captured_limits: list[int] = []
     now = datetime.now(UTC)
 
@@ -1184,7 +1186,7 @@ def test_h05_reconciliation_aligns_window_and_admin_js_handles_zero_checksum(
             "amount": 1000.0,
             "created_at": (now - timedelta(minutes=i)).isoformat(),
         }
-        for i in range(25)
+        for i in range(window)
     ]
 
     def _fake_store_payments(limit: int = 50) -> list[dict]:
@@ -1201,9 +1203,9 @@ def test_h05_reconciliation_aligns_window_and_admin_js_handles_zero_checksum(
                 "customer_email": "client@corpusterrae.ua",
                 "created_at": (now - timedelta(minutes=i)).isoformat(),
             }
-            for i in range(24)
+            for i in range(window - 1)
         ]
-        # Додаємо 25-й платіж старший за вікно банку — він не має давати false-positive
+        # Додаємо 50-й платіж старший за вікно банку — він не має давати false-positive
         rows.append(
             {
                 "payment_id": 999,
@@ -1230,11 +1232,11 @@ def test_h05_reconciliation_aligns_window_and_admin_js_handles_zero_checksum(
     # 2. Act: запускаємо звірку платежів
     result = admin_service.get_bank_reconciliation()
 
-    # 3. Assert: запитано limit=25, жодного хибного missing_in_bank, checksum = 0.0
-    assert captured_limits == [25]
+    # 3. Assert: запитано limit=50, жодного хибного missing_in_bank, checksum = 0.0
+    assert captured_limits == [50]
     assert result["bank_online"] is True
     assert result["ledger_checksum"] == 0.0
-    assert result["checked_count"] == 24
+    assert result["checked_count"] == 49
     assert result["mismatches"] == []
 
     # 4. Перевіряємо admin.js на відсутність falsy-перевірки `data.ledger_checksum ?`

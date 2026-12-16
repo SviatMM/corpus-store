@@ -4,7 +4,7 @@
  * automatic single-retry refresh on 401, AbortSignal support, and full RBAC API.
  */
 
-import { clearAuthSession, saveAuthSession, showToast, state } from "./state.js";
+import { clearAuthSession, saveAuthSession, showToast, state } from "./state.js?v=20261215a";
 
 const NO_REFRESH_PATHS = new Set([
   "/api/v1/auth/login",
@@ -158,6 +158,22 @@ export const api = {
 
   me() {
     return request("/api/v1/auth/me", { auth: true });
+  },
+
+  updateProfile(payload) {
+    return request("/api/v1/auth/me", {
+      method: "PATCH",
+      auth: true,
+      body: payload,
+    });
+  },
+
+  changePassword({ current_password, new_password }) {
+    return request("/api/v1/auth/change-password", {
+      method: "POST",
+      auth: true,
+      body: { current_password, new_password },
+    });
   },
 
   logout(refreshToken) {
@@ -421,6 +437,13 @@ export const api = {
     });
   },
 
+  trackOrder({ order_id, contact }) {
+    return request("/api/v1/orders/track", {
+      method: "POST",
+      body: { order_id: Number(order_id), contact: String(contact || "").trim() },
+    });
+  },
+
   // --- RBAC Staff / Admin Endpoints (ALL require auth: true) ---
   getSupply() {
     return request("/api/v1/supply", { auth: true });
@@ -473,6 +496,22 @@ export const api = {
       auth: true,
       body: { status, mark_paid: Boolean(mark_paid) },
     });
+  },
+
+  adminGetOrderHistory(orderId) {
+    return request(`/api/v1/admin/orders/${encodeURIComponent(orderId)}/history`, {
+      auth: true,
+    });
+  },
+
+  adminGetAuditLogs({ entity_type = "", action = "", limit = 30, offset = 0 } = {}) {
+    const params = new URLSearchParams();
+    if (entity_type) params.set("entity_type", String(entity_type));
+    if (action) params.set("action", String(action));
+    if (limit) params.set("limit", String(limit));
+    if (offset) params.set("offset", String(offset));
+    const qs = params.toString();
+    return request(`/api/v1/admin/audit-logs${qs ? `?${qs}` : ""}`, { auth: true });
   },
 
   adminSearchCustomers(q = "", { signal } = {}) {

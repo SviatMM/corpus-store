@@ -1,11 +1,17 @@
 """Сервіс замовлень (Strategy доставки/самовивозу, ACID-чекаут, оплата, відміна)."""
 
+import hmac
 import json
 import logging
 from decimal import Decimal, InvalidOperation
 
 from core import config as app_config
-from core.exceptions import ForbiddenError, StoreError, UnauthorizedError
+from core.exceptions import (
+    ForbiddenError,
+    NotFoundError,
+    StoreError,
+    UnauthorizedError,
+)
 from logic.fulfillment import (
     FulfillmentStrategy,
     StorePickupStrategy,
@@ -13,7 +19,7 @@ from logic.fulfillment import (
     get_fulfillment_strategy,
 )
 from repositories import order_repo
-from schemas.order import CheckoutRequest, PayOrderRequest
+from schemas.order import CheckoutRequest, OrderTrackRequest, PayOrderRequest
 from services import bank_client
 from services.cart_service import get_cart_snapshot
 
@@ -41,6 +47,7 @@ __all__ = [
     "pay_order",
     "process_bank_webhook",
     "repeat_user_order",
+    "track_guest_order",
 ]
 
 
@@ -293,4 +300,96 @@ def repeat_user_order(user_id: int, order_id: int) -> dict:
         "skipped": repeated["skipped"],
         "order_id": repeated["order_id"],
         "cart": get_cart_snapshot(user_id),
+    }
+
+
+def _extract_phone_last9(raw: str | None) -> str:
+    """Витягнути останні 9 цифр телефонного номера для порівняння без коду країни."""
+    digits = "".join(ch for ch in (raw or "") if ch.isdigit())
+    return digits[-9:] if len(digits) >= 9 else ""
+
+
+def _matches_order_contact(
+    contact: str,
+    *,
+    customer_email: str | None,
+    customer_phone: str | None,
+    recipient_phone: str | None,
+) -> bool:
+    """Перевірити збіг email (без регістру) або останніх 9 цифр телефону."""
+    clean = contact.strip()
+    if "@" in clean:
+        expected_email = (customer_email or "").strip().lower()
+        return bool(expected_email) and hmac.compare_digest(
+            clean.lower(), expected_email
+        )
+
+    contact_last9 = _extract_phone_last9(clean)
+    if not contact_last9:
+        return False
+
+    for candidate in (customer_phone, recipient_phone):
+        cand_last9 = _extract_phone_last9(candidate)
+        if cand_last9 and hmac.compare_digest(contact_last9, cand_last9):
+            return True
+    return False
+
+
+def _extract_safe_city(
+    delivery_city: str | None,
+    city_and_branch: str | None,
+    source_city: str | None,
+    fulfillment_type: str | None,
+) -> str | None:
+    """Повернути виключно назву міста без вулиці, відділення чи номера квартири."""
+    if fulfillment_type == "pickup":
+        return (source_city or delivery_city or "").strip() or None
+    if delivery_city and delivery_city.strip():
+        return delivery_city.strip()
+    if city_and_branch and "," in city_and_branch:
+        prefix = city_and_branch.split(",", 1)[0].strip()
+        return prefix or None
+    return None
+
+
+def track_guest_order(req: OrderTrackRequest) -> dict:
+    """Повернути безпечний статус замовлення для трекінгу без витоку PII (404)."""
+    # 1. Завантажуємо замовлення й перевіряємо контакт з однаковим 404 проти перебору
+    record = order_repo.find_order_for_tracking(req.order_id)
+    if record is None or not _matches_order_contact(
+        req.contact,
+        customer_email=record.get("customer_email"),
+        customer_phone=record.get("customer_phone"),
+        recipient_phone=record.get("recipient_phone"),
+    ):
+        raise NotFoundError("Замовлення не знайдено або контакт не збігається")
+
+    # 2. Формуємо відповідь лише з безпечними даними (без адреси, email і телефону)
+    safe_city = _extract_safe_city(
+        record.get("delivery_city"),
+        record.get("city_and_branch"),
+        record.get("source_city"),
+        record.get("fulfillment_type"),
+    )
+    safe_items = [
+        {
+            "name": item["product_name"],
+            "size": item["size_and_color"],
+            "qty": int(item["quantity"]),
+            "price": float(Decimal(str(item["unit_price"])).quantize(Decimal("0.01"))),
+        }
+        for item in record.get("items", [])
+    ]
+    safe_total = float(Decimal(str(record["total"])).quantize(Decimal("0.01")))
+    return {
+        "order_id": int(record["order_id"]),
+        "status": record["status"],
+        "created_at": record["created_at"],
+        "fulfillment_type": record.get("fulfillment_type"),
+        "carrier": record.get("carrier"),
+        "tracking_number": record.get("tracking_number"),
+        "delivery_city": safe_city,
+        "items": safe_items,
+        "total": safe_total,
+        "status_history": record.get("status_history", []),
     }

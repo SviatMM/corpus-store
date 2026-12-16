@@ -550,6 +550,7 @@ def publish_collection(
     actor: dict,
     *,
     publish_products: bool = True,
+    publish_creative: bool = False,
 ) -> tuple[dict, int]:
     """Атомарно опублікувати колекцію й чернеткові моделі та записати outbox-подію."""
     with get_connection() as conn, conn.transaction(), conn.cursor() as cur:
@@ -655,7 +656,7 @@ def publish_collection(
                 )
                 published_count = len(target_ids)
 
-        # 4. Переводимо колекцію в published і публікуємо подію у Transactional Outbox
+        # 4. Переводимо колекцію в published, опційно публікуємо луки/медіа + Outbox
         cur.execute(
             """
             UPDATE collections
@@ -665,6 +666,16 @@ def publish_collection(
             """,
             (collection_id,),
         )
+        creative_stats: dict[str, int] = {
+            "published_looks_count": 0,
+            "published_assets_count": 0,
+        }
+        if publish_creative:
+            from repositories.media_repo import publish_collection_creative_in_tx
+
+            creative_stats = publish_collection_creative_in_tx(
+                cur, collection_id, int(actor["id"])
+            )
         record_audit_log(
             cur,
             actor_user_id=actor["id"],
@@ -676,6 +687,7 @@ def publish_collection(
             after_state={
                 "status": "published",
                 "published_products_count": published_count,
+                **creative_stats,
             },
         )
         write_outbox(
@@ -689,12 +701,17 @@ def publish_collection(
                 "slug": col["slug"],
                 "title": col["title"],
                 "published_products_count": published_count,
+                "published_looks_count": creative_stats["published_looks_count"],
+                "published_assets_count": creative_stats["published_assets_count"],
                 "actor_user_id": actor["id"],
             },
         )
 
         # 5. Повертаємо оновлену колекцію та кількість опублікованих товарів
-        return _load_collection_by_id(cur, collection_id), published_count
+        loaded_col = _load_collection_by_id(cur, collection_id)
+        if publish_creative:
+            loaded_col["published_creative"] = creative_stats
+        return loaded_col, published_count
 
 
 def create_product(actor: dict, req: StudioProductCreate) -> dict:
@@ -1088,7 +1105,23 @@ def add_product_image(
                 "може лише адміністратор"
             )
 
-        # 2. Якщо фото головне — знімаємо is_primary з усіх наявних фото цієї моделі
+        # 2. Перевіряємо опційні FK media_asset_id та model_id (без 500 ForeignKey)
+        if req.media_asset_id is not None:
+            cur.execute(
+                "SELECT id FROM media_assets WHERE id = %s",
+                (req.media_asset_id,),
+            )
+            if cur.fetchone() is None:
+                raise NotFoundError("Медіа-асет не знайдено")
+        if req.model_id is not None:
+            cur.execute(
+                "SELECT id FROM brand_models WHERE id = %s",
+                (req.model_id,),
+            )
+            if cur.fetchone() is None:
+                raise NotFoundError("Картку моделі не знайдено")
+
+        # 3. Якщо фото головне — знімаємо is_primary з усіх наявних фото цієї моделі
         if req.is_primary:
             cur.execute(
                 "UPDATE product_images SET is_primary = FALSE WHERE product_id = %s",
@@ -1099,7 +1132,8 @@ def add_product_image(
         cur.execute(
             """
             INSERT INTO product_images (
-                product_id, variant_id, url, sort_order, is_primary
+                product_id, variant_id, url, sort_order, is_primary,
+                media_asset_id, image_role, model_id, worn_size_note
             )
             VALUES (
                 %s,
@@ -1109,11 +1143,25 @@ def add_product_image(
                     (SELECT MAX(sort_order) FROM product_images WHERE product_id = %s),
                     -1
                 ) + 1,
+                %s,
+                %s,
+                %s,
+                %s,
                 %s
             )
-            RETURNING id, product_id, variant_id, url, sort_order, is_primary
+            RETURNING id, product_id, variant_id, url, sort_order, is_primary,
+                      media_asset_id, image_role, model_id, worn_size_note
             """,
-            (product_id, req.url, product_id, req.is_primary),
+            (
+                product_id,
+                req.url,
+                product_id,
+                req.is_primary,
+                req.media_asset_id,
+                req.image_role,
+                req.model_id,
+                req.worn_size_note,
+            ),
         )
         return cur.fetchone()
 
@@ -1254,7 +1302,8 @@ def _load_subjects_by_lookbook_ids(
     cur.execute(
         """
         SELECT id, lookbook_id, code, title, portrait_image_url,
-               hotspot_x, hotspot_y, zoom_scale, sort_order
+               hotspot_x, hotspot_y, zoom_scale, sort_order,
+               model_id, model_look_id, portrait_media_asset_id
         FROM lookbook_subjects
         WHERE lookbook_id = ANY(%s)
         ORDER BY sort_order, id
@@ -1330,6 +1379,9 @@ def _load_subjects_by_lookbook_ids(
                 "hotspot_y": float(subj["hotspot_y"]),
                 "zoom_scale": float(subj["zoom_scale"]),
                 "sort_order": int(subj["sort_order"]),
+                "model_id": subj["model_id"],
+                "model_look_id": subj["model_look_id"],
+                "portrait_media_asset_id": subj["portrait_media_asset_id"],
                 "items": items_by_subject.get(sid, []),
             }
         )
@@ -1367,6 +1419,7 @@ def _load_lookbook_by_id(cur, lookbook_id: int) -> dict:
                c.code AS collection_code,
                c.title AS collection_title,
                lb.code, lb.title, lb.subtitle, lb.image_url,
+               lb.media_asset_id, lb.video_asset_id,
                lb.sort_order, lb.is_active
         FROM lookbooks lb
         JOIN collections c ON c.id = lb.collection_id
@@ -1402,6 +1455,8 @@ def _load_lookbook_by_id(cur, lookbook_id: int) -> dict:
         "title": lb["title"],
         "subtitle": lb["subtitle"],
         "image_url": lb["image_url"],
+        "media_asset_id": lb["media_asset_id"],
+        "video_asset_id": lb["video_asset_id"],
         "sort_order": lb["sort_order"],
         "is_active": lb["is_active"],
         "product_ids": [item["product_id"] for item in linked],
@@ -1451,13 +1506,28 @@ def create_lookbook(
                 )
                 sort_order = int(cur.fetchone()["next_ord"])
 
+            if req.media_asset_id is not None:
+                cur.execute(
+                    "SELECT id FROM media_assets WHERE id = %s",
+                    (req.media_asset_id,),
+                )
+                if cur.fetchone() is None:
+                    raise NotFoundError("Медіа-асет Lookbook не знайдено")
+            if req.video_asset_id is not None:
+                cur.execute(
+                    "SELECT id FROM media_assets WHERE id = %s",
+                    (req.video_asset_id,),
+                )
+                if cur.fetchone() is None:
+                    raise NotFoundError("Відео-асет Lookbook не знайдено")
+
             cur.execute(
                 """
                 INSERT INTO lookbooks (
                     collection_id, code, title, subtitle, image_url,
-                    sort_order, is_active
+                    media_asset_id, video_asset_id, sort_order, is_active
                 )
-                VALUES (%s, %s, %s, %s, %s, %s, %s)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
                 RETURNING id
                 """,
                 (
@@ -1466,6 +1536,8 @@ def create_lookbook(
                     req.title,
                     req.subtitle.strip(),
                     req.image_url,
+                    req.media_asset_id,
+                    req.video_asset_id,
                     sort_order,
                     req.is_active,
                 ),
@@ -1501,7 +1573,8 @@ def update_lookbook(
             cur.execute(
                 """
                 SELECT lb.id, lb.collection_id, lb.code, lb.title, lb.subtitle,
-                       lb.image_url, lb.sort_order, lb.is_active,
+                       lb.image_url, lb.media_asset_id, lb.video_asset_id,
+                       lb.sort_order, lb.is_active,
                        c.status AS collection_status
                 FROM lookbooks lb
                 JOIN collections c ON c.id = lb.collection_id
@@ -1559,6 +1632,31 @@ def update_lookbook(
             new_is_active = (
                 req.is_active if req.is_active is not None else existing["is_active"]
             )
+            lb_fields = req.model_fields_set
+            new_media_asset_id = (
+                req.media_asset_id
+                if "media_asset_id" in lb_fields
+                else existing["media_asset_id"]
+            )
+            new_video_asset_id = (
+                req.video_asset_id
+                if "video_asset_id" in lb_fields
+                else existing["video_asset_id"]
+            )
+            if new_media_asset_id is not None:
+                cur.execute(
+                    "SELECT id FROM media_assets WHERE id = %s",
+                    (new_media_asset_id,),
+                )
+                if cur.fetchone() is None:
+                    raise NotFoundError("Медіа-асет Lookbook не знайдено")
+            if new_video_asset_id is not None:
+                cur.execute(
+                    "SELECT id FROM media_assets WHERE id = %s",
+                    (new_video_asset_id,),
+                )
+                if cur.fetchone() is None:
+                    raise NotFoundError("Відео-асет Lookbook не знайдено")
 
             cur.execute(
                 """
@@ -1568,6 +1666,8 @@ def update_lookbook(
                     title = %s,
                     subtitle = %s,
                     image_url = %s,
+                    media_asset_id = %s,
+                    video_asset_id = %s,
                     sort_order = %s,
                     is_active = %s
                 WHERE id = %s
@@ -1578,6 +1678,8 @@ def update_lookbook(
                     new_title,
                     new_subtitle,
                     new_image_url,
+                    new_media_asset_id,
+                    new_video_asset_id,
                     new_sort_order,
                     new_is_active,
                     lookbook_id,
@@ -1675,13 +1777,36 @@ def create_lookbook_subject(
                 )
                 sort_order = int(cur.fetchone()["next_ord"])
 
+            if req.model_id is not None:
+                cur.execute(
+                    "SELECT id FROM brand_models WHERE id = %s",
+                    (req.model_id,),
+                )
+                if cur.fetchone() is None:
+                    raise NotFoundError("Картку моделі не знайдено")
+            if req.model_look_id is not None:
+                cur.execute(
+                    "SELECT id FROM model_looks WHERE id = %s",
+                    (req.model_look_id,),
+                )
+                if cur.fetchone() is None:
+                    raise NotFoundError("Фулл-лук моделі не знайдено")
+            if req.portrait_media_asset_id is not None:
+                cur.execute(
+                    "SELECT id FROM media_assets WHERE id = %s",
+                    (req.portrait_media_asset_id,),
+                )
+                if cur.fetchone() is None:
+                    raise NotFoundError("Медіа-асет портрета не знайдено")
+
             cur.execute(
                 """
                 INSERT INTO lookbook_subjects (
                     lookbook_id, code, title, portrait_image_url,
-                    hotspot_x, hotspot_y, zoom_scale, sort_order
+                    hotspot_x, hotspot_y, zoom_scale, sort_order,
+                    model_id, model_look_id, portrait_media_asset_id
                 )
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                 RETURNING id
                 """,
                 (
@@ -1693,6 +1818,9 @@ def create_lookbook_subject(
                     req.hotspot_y,
                     req.zoom_scale,
                     sort_order,
+                    req.model_id,
+                    req.model_look_id,
+                    req.portrait_media_asset_id,
                 ),
             )
             subject_id = int(cur.fetchone()["id"])
@@ -1757,6 +1885,7 @@ def update_lookbook_subject(
                 SELECT ls.id, ls.lookbook_id, ls.code, ls.title,
                        ls.portrait_image_url, ls.hotspot_x, ls.hotspot_y,
                        ls.zoom_scale, ls.sort_order,
+                       ls.model_id, ls.model_look_id, ls.portrait_media_asset_id,
                        c.status AS collection_status
                 FROM lookbook_subjects ls
                 JOIN lookbooks lb ON lb.id = ls.lookbook_id
@@ -1799,6 +1928,41 @@ def update_lookbook_subject(
             new_sort = (
                 req.sort_order if req.sort_order is not None else existing["sort_order"]
             )
+            fields = req.model_fields_set
+            new_model_id = (
+                req.model_id if "model_id" in fields else existing["model_id"]
+            )
+            new_look_id = (
+                req.model_look_id
+                if "model_look_id" in fields
+                else existing["model_look_id"]
+            )
+            new_portrait_asset_id = (
+                req.portrait_media_asset_id
+                if "portrait_media_asset_id" in fields
+                else existing["portrait_media_asset_id"]
+            )
+            if new_model_id is not None:
+                cur.execute(
+                    "SELECT id FROM brand_models WHERE id = %s",
+                    (new_model_id,),
+                )
+                if cur.fetchone() is None:
+                    raise NotFoundError("Картку моделі не знайдено")
+            if new_look_id is not None:
+                cur.execute(
+                    "SELECT id FROM model_looks WHERE id = %s",
+                    (new_look_id,),
+                )
+                if cur.fetchone() is None:
+                    raise NotFoundError("Фулл-лук моделі не знайдено")
+            if new_portrait_asset_id is not None:
+                cur.execute(
+                    "SELECT id FROM media_assets WHERE id = %s",
+                    (new_portrait_asset_id,),
+                )
+                if cur.fetchone() is None:
+                    raise NotFoundError("Медіа-асет портрета не знайдено")
 
             cur.execute(
                 """
@@ -1809,7 +1973,10 @@ def update_lookbook_subject(
                     hotspot_x = %s,
                     hotspot_y = %s,
                     zoom_scale = %s,
-                    sort_order = %s
+                    sort_order = %s,
+                    model_id = %s,
+                    model_look_id = %s,
+                    portrait_media_asset_id = %s
                 WHERE id = %s
                 """,
                 (
@@ -1820,6 +1987,9 @@ def update_lookbook_subject(
                     new_hy,
                     new_zoom,
                     new_sort,
+                    new_model_id,
+                    new_look_id,
+                    new_portrait_asset_id,
                     subject_id,
                 ),
             )

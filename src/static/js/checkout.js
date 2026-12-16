@@ -9,8 +9,8 @@
  * - 100% XSS-safe DOM construction & PCI DSS SAQ-A compliant
  */
 
-import { api } from "./api.js";
-import { refreshCart, syncGuestCartToServer } from "./cart.js";
+import { api } from "./api.js?v=20261215a";
+import { refreshCart, syncGuestCartToServer } from "./cart.js?v=20261215a";
 import {
   composeFullName,
   el,
@@ -33,7 +33,7 @@ import {
   showToast,
   splitUserName,
   state,
-} from "./state.js";
+} from "./state.js?v=20261215a";
 
 const PRIMARY_CARRIERS = [
   { id: "NovaPoshtaGroup", label: "Нова Пошта", defaultCarrier: "NovaPoshta" },
@@ -700,8 +700,8 @@ async function handleReturningCustomerLogin() {
     renderContactSection();
     return;
   }
-  if (!password || password.length < 6) {
-    co.loginError = "Введіть пароль (мінімум 6 символів).";
+  if (!password || password.length < 8) {
+    co.loginError = "Введіть пароль (мінімум 8 символів).";
     renderContactSection();
     return;
   }
@@ -751,8 +751,8 @@ async function ensureGuestRegisteredForCheckout() {
     co.formError = "Вкажіть коректний email для фіскального чека та ТТН.";
     return false;
   }
-  if (!password || password.length < 6) {
-    co.formError = "Придумайте пароль (мінімум 6 символів) для створення профілю.";
+  if (!password || password.length < 8) {
+    co.formError = "Придумайте пароль (мінімум 8 символів) для створення профілю.";
     return false;
   }
 
@@ -1120,7 +1120,7 @@ function renderContactSection() {
         type: "password",
         placeholder: "Ваш пароль",
         value: co.password,
-        minlength: 6,
+        minlength: 8,
         autocomplete: "current-password",
       },
       on: {
@@ -1300,9 +1300,9 @@ function renderContactSection() {
           className: "input",
           attrs: {
             type: "password",
-            placeholder: "Мінімум 6 символів",
+            placeholder: "Мінімум 8 символів",
             value: co.password,
-            minlength: 6,
+            minlength: 8,
             autocomplete: "new-password",
             required: true,
           },

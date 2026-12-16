@@ -85,6 +85,15 @@ def crm_sync_orders_route(
     return crm_bridge_service.run_crm_orders_sync(limit=limit)
 
 
+@router.post("/admin/crm/sync-supply")
+def crm_sync_supply_route(
+    _user: AdminUser,
+    limit: Annotated[int, Query(ge=1, le=1000)] = 500,
+) -> dict:
+    """Синхронізувати поставки та погрузки у Read-Only crm_supply_shipments CRM."""
+    return crm_bridge_service.run_crm_supply_sync(limit=limit)
+
+
 @router.post("/admin/crm/sync-outbox")
 def crm_sync_outbox_route(
     _user: AdminUser,

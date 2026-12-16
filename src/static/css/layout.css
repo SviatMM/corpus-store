@@ -40,8 +40,27 @@
 .header-left {
   display: flex;
   align-items: center;
-  gap: clamp(20px, 3vw, 48px);
+  gap: clamp(14px, 2.4vw, 44px);
   min-width: 0;
+}
+
+.header-menu-btn {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  color: currentColor;
+  border: 1px solid var(--hairline);
+  transition:
+    border-color var(--dur-fast) ease,
+    opacity var(--dur-fast) ease;
+}
+
+.header-menu-btn:hover {
+  border-color: var(--hairline-strong);
+  opacity: 0.85;
 }
 
 .wordmark-lockup {
@@ -401,6 +420,9 @@
 }
 
 .sort-control__select {
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  appearance: none;
   min-height: 32px;
   padding: 4px 28px 4px 8px;
   font-size: var(--text-xs);
@@ -409,6 +431,10 @@
   border: 1px solid transparent;
   border-bottom-color: var(--hairline);
   background-color: transparent;
+  background-image: var(--select-chevron);
+  background-position: right 8px center;
+  background-size: 12px 12px;
+  background-repeat: no-repeat;
 }
 
 .sort-control__select:hover,
@@ -488,10 +514,17 @@
 }
 
 .facet-select {
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  appearance: none;
   min-height: 34px;
-  padding: 4px 28px 4px 10px;
+  padding: 4px 30px 4px 10px;
   font-size: var(--text-xs);
   background-color: var(--bg-canvas);
+  background-image: var(--select-chevron);
+  background-position: right 10px center;
+  background-size: 12px 12px;
+  background-repeat: no-repeat;
 }
 
 .facet-select--wide {
@@ -505,7 +538,7 @@
 }
 
 .facet-input {
-  width: 88px;
+  width: 104px;
   min-height: 34px;
   padding: 4px 8px;
   font-size: var(--text-xs);
@@ -540,10 +573,38 @@
   color: var(--ink-primary);
 }
 
+.facet-check:has(input[type="checkbox"]:checked) {
+  border-color: var(--hairline-strong);
+  color: var(--ink-primary);
+}
+
 .facet-check input[type="checkbox"] {
-  accent-color: var(--bg-obsidian);
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
   margin: 0;
+  border: 1px solid var(--hairline-mid);
+  background-color: var(--bg-subtle);
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: 11px 11px;
   cursor: pointer;
+  transition:
+    background-color var(--dur-fast) ease,
+    border-color var(--dur-fast) ease;
+}
+
+.facet-check:hover input[type="checkbox"] {
+  border-color: var(--hairline-strong);
+}
+
+.facet-check input[type="checkbox"]:checked {
+  background-color: var(--bg-obsidian);
+  border-color: var(--bg-obsidian);
+  background-image: var(--check-mark);
 }
 
 .facet-reset {
@@ -617,6 +678,32 @@
 
 .wishlist-btn--card.is-saved {
   color: var(--accent-rust);
+}
+
+/* Low-Stock Urgency Badge (Archival Bronze/Terracotta Token) */
+.low-stock-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 7px;
+  border: 1px solid var(--status-warn);
+  background-color: var(--status-warn-bg);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--status-warn);
+  white-space: nowrap;
+}
+
+.low-stock-badge--card {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 3;
+  background-color: var(--media-control-bg);
+  backdrop-filter: blur(4px);
 }
 
 /* --- 4. Zara-Style 6-Column Floating Cutout Product Grid (Zero White Boxes) --- */
@@ -874,6 +961,52 @@
   margin-bottom: 28px;
 }
 
+/* --- 5b. Recently Viewed Strip (#recent-section) --- */
+.recent-section {
+  padding: 64px var(--container-pad);
+  border-top: 1px solid var(--hairline);
+  border-bottom: 1px solid var(--hairline);
+  background-color: var(--bg-subtle);
+}
+
+.recent-section__head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-bottom: 32px;
+}
+
+.recent-section__title {
+  font-family: var(--font-serif);
+  font-size: clamp(24px, 2.4vw, 34px);
+  font-weight: 400;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  margin-top: 6px;
+}
+
+.recent-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  column-gap: clamp(12px, 1.5vw, 24px);
+  row-gap: 28px;
+}
+
+@media (max-width: 1180px) {
+  .recent-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .recent-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 12px;
+  }
+}
+
 /* --- 6. Four Physical Boutiques Architectural Band --- */
 .boutiques-section {
   padding: 96px var(--container-pad);
@@ -1057,6 +1190,10 @@
     display: none;
   }
 
+  .header-menu-btn {
+    display: inline-flex;
+  }
+
   .boutiques-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -1072,7 +1209,8 @@
   }
 
   .wordmark {
-    font-size: 19px;
+    font-size: 17px;
+    letter-spacing: 0.18em;
   }
 
   .hero__meta-strip {
@@ -1114,12 +1252,23 @@
     min-width: 130px;
   }
 
+  .facet-field--price {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+
+  .facet-price-pair {
+    display: flex;
+    width: 100%;
+  }
+
   .facet-select--wide {
     min-width: 0;
   }
 
   .facet-input {
-    width: 100%;
+    flex: 1 1 0;
+    width: auto;
     min-width: 0;
   }
 
@@ -1146,17 +1295,61 @@
   }
 }
 
-@media (max-width: 520px) {
-  .header-right {
+@media (max-width: 640px) {
+  :root {
+    --header-height: 82px;
+  }
+
+  .site-header {
+    height: auto;
+    min-height: var(--header-height);
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+    gap: 0;
+    padding: 0;
+    background: rgba(18, 17, 16, 0.96);
+    color: var(--ink-primary);
+    border-bottom-color: var(--hairline);
+  }
+
+  .header-left {
+    width: 100%;
+    justify-content: space-between;
     gap: 10px;
+    padding: 8px var(--container-pad);
+  }
+
+  .wordmark-lockup {
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .sutura-mark {
+    width: 18px;
+    height: 14px;
+  }
+
+  .wordmark {
+    font-size: 15px;
+    letter-spacing: 0.16em;
+  }
+
+  .header-right {
+    width: 100%;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 4px var(--container-pad) 6px;
+    border-top: 1px solid var(--hairline);
   }
 
   .header-action {
     font-size: 10px;
+    padding: 4px 0;
   }
 
   .header-action--staff {
-    padding: 4px 7px;
+    padding: 3px 7px;
     font-size: 9px;
   }
 }

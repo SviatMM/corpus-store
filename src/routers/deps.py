@@ -32,4 +32,8 @@ def require_roles(*roles: str) -> Callable[[dict], dict]:
 CurrentUser = Annotated[dict, Depends(get_current_user)]
 StaffUser = Annotated[dict, Depends(require_roles("manager", "admin"))]
 CatalogUser = Annotated[dict, Depends(require_roles("merchandiser", "admin"))]
+CreativeUser = Annotated[dict, Depends(require_roles("creative_producer", "admin"))]
+CreativeReadUser = Annotated[
+    dict, Depends(require_roles("creative_producer", "merchandiser", "admin"))
+]
 AdminUser = Annotated[dict, Depends(require_roles("admin"))]

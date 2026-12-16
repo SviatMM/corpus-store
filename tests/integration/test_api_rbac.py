@@ -241,10 +241,15 @@ def test_manager_store_scope_pos_order_and_admin_access():
             "GET", "/api/v1/db/stats", headers=admin_headers
         )
         assert stats_status == 200
-        assert stats_data["total_tables"] == 32
+        assert stats_data["total_tables"] == 41
         assert "lookbook_subjects" in stats_data["tables"]
         assert "lookbook_subject_items" in stats_data["tables"]
         assert "webhook_processed_events" in stats_data["tables"]
+        assert "brand_models" in stats_data["tables"]
+        assert "media_assets" in stats_data["tables"]
+        assert "media_templates" in stats_data["tables"]
+        assert "model_looks" in stats_data["tables"]
+        assert "media_production_briefs" in stats_data["tables"]
 
         users_status, _, users_data = _asgi_request(
             "GET", "/api/v1/admin/users", headers=admin_headers
@@ -565,19 +570,17 @@ def test_collections_lookbooks_merchandiser_studio_and_media_upload():
     uploaded_file_path: Path | None = None
 
     try:
-        # 1. Публічні колекції та Lookbook показують LOT-004/LOT-005 і ховають чернетки
+        # 1. Публічні колекції та Lookbook показують єдину LOT-001 і ховають чернетки
         col_status, _, col_data = _asgi_request("GET", "/api/v1/collections")
         assert col_status == 200
         pub_col_slugs = [c["slug"] for c in col_data["collections"]]
-        assert "lot-004-sutura" in pub_col_slugs
-        assert "monolith-essentials" in pub_col_slugs
-        assert "lot-005-basalt" in pub_col_slugs
+        assert pub_col_slugs == ["lot-001-sutura"]
 
         lb_status, _, lb_data = _asgi_request("GET", "/api/v1/lookbooks")
         assert lb_status == 200
-        assert len(lb_data["lookbooks"]) == 9
+        assert len(lb_data["lookbooks"]) == 6
         assert lb_data["lookbooks"][0]["index"] == "01"
-        assert lb_data["lookbooks"][0]["collection_slug"] == "lot-004-sutura"
+        assert lb_data["lookbooks"][0]["collection_slug"] == "lot-001-sutura"
         assert len(lb_data["lookbooks"][0]["slugs"]) >= 1
 
         prod_status, _, prod_data = _asgi_request("GET", "/api/v1/products")
@@ -590,11 +593,11 @@ def test_collections_lookbooks_merchandiser_studio_and_media_upload():
 
         assert _asgi_request("GET", "/api/v1/products/obsidian-storm-poncho")[0] == 404
 
-        mono_status, _, mono_data = _asgi_request(
-            "GET", "/api/v1/products?collection=monolith-essentials"
+        col_prod_status, _, col_prod_data = _asgi_request(
+            "GET", "/api/v1/products?collection=lot-001-sutura"
         )
-        assert mono_status == 200
-        assert len(mono_data["products"]) == 6
+        assert col_prod_status == 200
+        assert len(col_prod_data["products"]) >= 15
 
         # 2. Чернетковий SKU неможливо додати до кошика покупця (404)
         with get_connection() as conn, conn.cursor() as cur:
@@ -643,9 +646,9 @@ def test_collections_lookbooks_merchandiser_studio_and_media_upload():
             "GET", "/api/v1/studio/overview", headers=merch_headers
         )
         assert ov_status == 200
-        assert any(c["slug"] == "lot-005-basalt" for c in ov_data["collections"])
+        assert any(c["slug"] == "lot-001-sutura" for c in ov_data["collections"])
         assert any(p["slug"] == "obsidian-storm-poncho" for p in ov_data["products"])
-        assert len(ov_data["lookbooks"]) == 9
+        assert len(ov_data["lookbooks"]) == 6
         assert all("product_ids" in lb for lb in ov_data["lookbooks"])
         assert all("subjects" in lb for lb in ov_data["lookbooks"])
 
@@ -983,3 +986,176 @@ def test_postgresql_defense_in_depth_check_constraints() -> None:
                 """,
                 (product_id,),
             )
+
+
+def test_guest_order_tracking_and_account_self_service() -> None:
+    """Перевірити публічний трекінг замовлення, PATCH /auth/me та зміну пароля."""
+    temp_email = f"self.service.{uuid.uuid4().hex[:8]}@corpusterrae.ua"
+    temp_phone = "+380671234567"
+    temp_user_id: int | None = None
+    created_order_ids: list[int] = []
+    try:
+        # 1. Реєструємо покупця й оновлюємо ПІБ та телефон через PATCH /api/v1/auth/me
+        reg_status, _, reg_data = _asgi_request(
+            "POST",
+            "/api/v1/auth/register",
+            body={
+                "email": temp_email,
+                "password": "initial-pass-8",
+                "last_name": "Савченко",
+                "first_name": "Олег",
+                "phone": temp_phone,
+            },
+        )
+        assert reg_status == 201
+        temp_user_id = int(reg_data["user"]["id"])
+        headers = {"Authorization": f"Bearer {reg_data['access_token']}"}
+
+        upd_status, _, upd_data = _asgi_request(
+            "PATCH",
+            "/api/v1/auth/me",
+            headers=headers,
+            body={
+                "last_name": "Савченко-Клим",
+                "first_name": "Олег",
+                "middle_name": "Ігорович",
+                "phone": "+380679876543",
+            },
+        )
+        assert upd_status == 200
+        assert upd_data["user"]["last_name"] == "Савченко-Клим"
+        assert upd_data["user"]["phone"] == "+380679876543"
+
+        # 2. Перевіряємо зміну пароля (невірний поточний -> 401, вірний -> 200)
+        bad_pw_s, _, _ = _asgi_request(
+            "POST",
+            "/api/v1/auth/change-password",
+            headers=headers,
+            body={
+                "current_password": "wrong-current-password",
+                "new_password": "updated-pass-9",
+            },
+        )
+        assert bad_pw_s == 401
+
+        ok_pw_s, _, ok_pw_d = _asgi_request(
+            "POST",
+            "/api/v1/auth/change-password",
+            headers=headers,
+            body={
+                "current_password": "initial-pass-8",
+                "new_password": "updated-pass-9",
+            },
+        )
+        assert ok_pw_s == 200
+        assert ok_pw_d["ok"] is True
+
+        old_login_s, _, _ = _asgi_request(
+            "POST",
+            "/api/v1/auth/login",
+            body={"email": temp_email, "password": "initial-pass-8"},
+        )
+        assert old_login_s == 401
+        new_login_s, _, _ = _asgi_request(
+            "POST",
+            "/api/v1/auth/login",
+            body={"email": temp_email, "password": "updated-pass-9"},
+        )
+        assert new_login_s == 200
+
+        # 3. Створюємо замовлення і тестуємо публічний POST /api/v1/orders/track
+        with get_connection() as conn, conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT pv.id FROM product_variants pv
+                JOIN inventory i ON i.variant_id = pv.id
+                JOIN locations l ON l.id = i.location_id
+                WHERE l.code = 'WH-KYIV-HUB' AND i.stock_qty >= 2
+                ORDER BY pv.id LIMIT 1
+                """
+            )
+            variant_id = int(cur.fetchone()["id"])
+
+        cart_s, _, _ = _asgi_request(
+            "POST",
+            "/api/v1/cart/items",
+            headers=headers,
+            body={"variant_id": variant_id, "quantity": 1, "mode": "add"},
+        )
+        assert cart_s == 200
+
+        ord_s, _, ord_d = _asgi_request(
+            "POST",
+            "/api/v1/orders",
+            headers=headers,
+            body={
+                "fulfillment_type": "delivery",
+                "payment_method": "online_card",
+                "carrier": "NovaPoshta",
+                "delivery_city": "м. Київ, Київська обл.",
+                "delivery_branch": "Відділення №12",
+                "recipient_phone": "+380679876543",
+                "save_address": False,
+            },
+        )
+        assert ord_s == 201
+        order_id = int(ord_d["order"]["id"])
+        created_order_ids.append(order_id)
+
+        # Публічний трекінг за email (без JWT!) та за телефоном
+        track_email_s, _, track_email_d = _asgi_request(
+            "POST",
+            "/api/v1/orders/track",
+            body={"order_id": order_id, "contact": temp_email.upper()},
+        )
+        assert track_email_s == 200
+        assert track_email_d["order_id"] == order_id
+        assert track_email_d["delivery_city"] == "м. Київ, Київська обл."
+        assert len(track_email_d["items"]) == 1
+        assert "customer_email" not in track_email_d
+        assert "customer_phone" not in track_email_d
+        assert "recipient_phone" not in track_email_d
+        assert "Відділення №12" not in str(track_email_d)
+
+        track_phone_s, _, track_phone_d = _asgi_request(
+            "POST",
+            "/api/v1/orders/track",
+            body={"order_id": order_id, "contact": "067 987 65 43"},
+        )
+        assert track_phone_s == 200
+        assert track_phone_d["order_id"] == order_id
+
+        # Анти-перебір: однаковий 404 для чужого контакту й неіснуючого замовлення
+        bad_contact_s, _, bad_contact_d = _asgi_request(
+            "POST",
+            "/api/v1/orders/track",
+            body={"order_id": order_id, "contact": "stranger@corpusterrae.ua"},
+        )
+        missing_order_s, _, missing_order_d = _asgi_request(
+            "POST",
+            "/api/v1/orders/track",
+            body={"order_id": 999999999, "contact": temp_email},
+        )
+        assert bad_contact_s == 404
+        assert missing_order_s == 404
+        assert bad_contact_d["detail"] == missing_order_d["detail"]
+    finally:
+        with get_connection() as conn, conn.cursor() as cur:
+            if created_order_ids:
+                cur.execute(
+                    """
+                    DELETE FROM outbox_events
+                    WHERE (aggregate_type = 'order' AND aggregate_id = ANY(%s))
+                       OR (payload_json->>'order_id')::bigint = ANY(%s)
+                    """,
+                    (created_order_ids, created_order_ids),
+                )
+                cur.execute(
+                    "DELETE FROM orders WHERE id = ANY(%s)", (created_order_ids,)
+                )
+            if temp_user_id is not None:
+                cur.execute(
+                    "DELETE FROM audit_logs WHERE actor_user_id = %s",
+                    (temp_user_id,),
+                )
+                cur.execute("DELETE FROM users WHERE id = %s", (temp_user_id,))

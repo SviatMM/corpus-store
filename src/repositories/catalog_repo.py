@@ -3,6 +3,8 @@
 from decimal import Decimal
 
 from db.connection import escape_ilike, get_connection, money_float
+from logic.catalog import expand_color_filter_values, normalize_catalog_color
+from repositories import model_repo
 
 _SIZE_ORDER: dict[str, int] = {
     "XXS": 0,
@@ -146,13 +148,22 @@ def attach_product_relations(cur, products: list[dict]) -> list[dict]:
                 }
             )
 
-    # 4. Завантажуємо фото з product_images і фіксуємо primary_image
+    # 4. Завантажуємо фото з product_images (пакшот завжди першим, далі деталі й моделі)
     cur.execute(
         """
-        SELECT id, product_id, variant_id, url, sort_order, is_primary
+        SELECT id, product_id, variant_id, url, sort_order, is_primary,
+               media_asset_id, image_role, model_id, worn_size_note,
+               source_model_look_id
         FROM product_images
         WHERE product_id = ANY(%s)
-        ORDER BY is_primary DESC, sort_order, id
+        ORDER BY is_primary DESC,
+                 CASE image_role
+                     WHEN 'product_studio' THEN 0
+                     WHEN 'product_detail' THEN 1
+                     ELSE 2
+                 END,
+                 sort_order,
+                 id
         """,
         (product_ids,),
     )
@@ -265,8 +276,13 @@ def _build_product_filters(
 
     clean_color = (color or "").strip()
     if clean_color:
-        variant_conditions.append("LOWER(pv.color) = LOWER(%s)")
-        variant_params.append(clean_color)
+        color_variants = expand_color_filter_values(clean_color)
+        if len(color_variants) == 1:
+            variant_conditions.append("LOWER(pv.color) = %s")
+            variant_params.append(color_variants[0])
+        elif color_variants:
+            variant_conditions.append("LOWER(pv.color) = ANY(%s)")
+            variant_params.append(color_variants)
 
     if min_price is not None:
         variant_conditions.append("pv.price >= %s")
@@ -461,9 +477,14 @@ def get_catalog_facets() -> dict:
         )
         locations = cur.fetchall()
 
-        # 3. Сортуємо розміри у природному порядку і повертаємо словник фасетів
+        # 3. Сортуємо розміри, нормалізуємо двомовні кольори без дублів у фасетах
         raw_sizes = agg.get("sizes") or []
         raw_colors = agg.get("colors") or []
+        canonical_colors: dict[str, str] = {}
+        for raw_color in raw_colors:
+            normalized = normalize_catalog_color(str(raw_color))
+            if normalized:
+                canonical_colors.setdefault(normalized.casefold(), normalized)
         min_price = (
             money_float(agg["min_price"]) if agg.get("min_price") is not None else 0.0
         )
@@ -472,7 +493,7 @@ def get_catalog_facets() -> dict:
         )
         return {
             "sizes": sorted(raw_sizes, key=_size_sort_key),
-            "colors": list(raw_colors),
+            "colors": sorted(canonical_colors.values(), key=str.casefold),
             "min_price": min_price,
             "max_price": max_price,
             "locations": locations,
@@ -518,7 +539,12 @@ def get_product_by_slug(slug: str) -> dict | None:
         )
         enriched["lookbooks"] = cur.fetchall()
 
-        # 4. Повертаємо повну картку моделі з образами Lookbook
+        # 3b. Завантажуємо опубліковані фулл-луки моделей, де одягнена ця річ
+        enriched["model_looks"] = model_repo.list_public_looks_for_product(
+            cur, int(enriched["id"])
+        )
+
+        # 4. Повертаємо повну картку моделі з образами Lookbook і фулл-луками
         return enriched
 
 
@@ -593,14 +619,23 @@ def _load_published_lookbook_subjects(
     if not lookbook_ids:
         return subjects_by_lb
 
-    # 2. Завантажуємо всіх персонажів lookbook_subjects одним пакетним запитом
+    # 2. Завантажуємо всіх персонажів lookbook_subjects із даними моделі й фулл-лука
     cur.execute(
         """
-        SELECT id, lookbook_id, code, title, portrait_image_url,
-               hotspot_x, hotspot_y, zoom_scale, sort_order
-        FROM lookbook_subjects
-        WHERE lookbook_id = ANY(%s)
-        ORDER BY sort_order, id
+        SELECT ls.id, ls.lookbook_id, ls.code, ls.title, ls.portrait_image_url,
+               ls.hotspot_x, ls.hotspot_y, ls.zoom_scale, ls.sort_order,
+               ls.model_id, ls.model_look_id,
+               bm.code AS model_code, bm.slug AS model_slug,
+               bm.display_name AS model_display_name,
+               bm.height_cm AS model_height_cm,
+               ml.code AS model_look_code
+        FROM lookbook_subjects ls
+        LEFT JOIN brand_models bm
+            ON bm.id = ls.model_id AND bm.is_public = TRUE AND bm.is_active = TRUE
+        LEFT JOIN model_looks ml
+            ON ml.id = ls.model_look_id AND ml.status = 'published'
+        WHERE ls.lookbook_id = ANY(%s)
+        ORDER BY ls.sort_order, ls.id
         """,
         (lookbook_ids,),
     )
@@ -639,7 +674,16 @@ def _load_published_lookbook_subjects(
             SELECT DISTINCT ON (product_id) product_id, url
             FROM product_images
             WHERE product_id = ANY(%s)
-            ORDER BY product_id, is_primary DESC, sort_order, id
+            ORDER BY
+                product_id,
+                is_primary DESC,
+                CASE image_role
+                    WHEN 'product_studio' THEN 0
+                    WHEN 'product_detail' THEN 1
+                    ELSE 2
+                END,
+                sort_order,
+                id
             """,
             (product_ids,),
         )
@@ -720,6 +764,17 @@ def _load_published_lookbook_subjects(
     # 6. Прикріплюємо відформатованих персонажів до відповідних сцен Lookbook
     for subj in subject_rows:
         sid = int(subj["id"])
+        model_info = (
+            {
+                "id": int(subj["model_id"]),
+                "code": subj["model_code"],
+                "slug": subj["model_slug"],
+                "display_name": subj["model_display_name"],
+                "height_cm": subj["model_height_cm"],
+            }
+            if subj.get("model_slug") is not None
+            else None
+        )
         subjects_by_lb[int(subj["lookbook_id"])].append(
             {
                 "id": sid,
@@ -730,6 +785,13 @@ def _load_published_lookbook_subjects(
                 "hotspot_y": float(subj["hotspot_y"]),
                 "zoom_scale": float(subj["zoom_scale"]),
                 "sort_order": int(subj["sort_order"]),
+                "model_look_id": (
+                    subj["model_look_id"]
+                    if subj["model_look_code"] is not None
+                    else None
+                ),
+                "model_look_code": subj["model_look_code"],
+                "model": model_info,
                 "items": items_by_subject.get(sid, []),
             }
         )
@@ -746,9 +808,14 @@ def list_published_lookbooks() -> list[dict]:
                    c.slug AS collection_slug,
                    c.code AS collection_code,
                    c.title AS collection_title,
-                   lb.code, lb.title, lb.subtitle, lb.image_url, lb.sort_order
+                   lb.code, lb.title, lb.subtitle, lb.image_url, lb.sort_order,
+                   va.url AS video_url
             FROM lookbooks lb
             JOIN collections c ON c.id = lb.collection_id
+            LEFT JOIN media_assets va
+                ON va.id = lb.video_asset_id
+                AND va.status = 'published'
+                AND va.is_public = TRUE
             WHERE lb.is_active = TRUE AND c.status = 'published'
             ORDER BY lb.sort_order, lb.id
             """
@@ -791,6 +858,7 @@ def list_published_lookbooks() -> list[dict]:
                 "title": lb["title"],
                 "subtitle": lb["subtitle"],
                 "image_url": lb["image_url"],
+                "video_url": lb["video_url"],
                 "sort_order": lb["sort_order"],
                 "slugs": slugs_by_lb.get(lb["id"], []),
                 "subjects": subjects_by_lb.get(lb["id"], []),

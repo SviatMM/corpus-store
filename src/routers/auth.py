@@ -9,16 +9,19 @@ from core.exceptions import UnauthorizedError
 from routers.deps import CurrentUser
 from schemas.auth import (
     AddressRequest,
+    ChangePasswordRequest,
     LoginRequest,
     LogoutRequest,
     RefreshRequest,
     RegisterRequest,
+    UpdateProfileRequest,
 )
 from schemas.responses import (
     AddressDeleteResponse,
     AddressListResponse,
     AddressMutationResponse,
     AuthSessionResponse,
+    ChangePasswordResponse,
     LogoutResponse,
     ProfileResponse,
     RefreshResponse,
@@ -95,6 +98,18 @@ def refresh_route(
 def me_route(user: CurrentUser) -> dict:
     """Повернути актуальний профіль і збережені адреси поточного користувача."""
     return auth_service.get_current_profile(user)
+
+
+@router.patch("/auth/me", response_model=ProfileResponse)
+def update_me_route(body: UpdateProfileRequest, user: CurrentUser) -> dict:
+    """Оновити ПІБ та телефон поточного автентифікованого користувача."""
+    return auth_service.update_profile(user, body)
+
+
+@router.post("/auth/change-password", response_model=ChangePasswordResponse)
+def change_password_route(body: ChangePasswordRequest, user: CurrentUser) -> dict:
+    """Змінити пароль поточного користувача після перевірки чинного пароля."""
+    return auth_service.change_password(user, body)
 
 
 @router.post("/auth/logout", response_model=LogoutResponse)

@@ -1,4 +1,4 @@
-"""Ідемпотентний неруйнівний сідер колекції LOT 005 · BASALT і сцен Lookbook 07–09."""
+"""Ідемпотентний неруйнівний сідер розширення колекції LOT 001 · SUTURA і сцен 04–06."""
 
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -11,19 +11,18 @@ from db.seed import DEFAULT_CAPSULE_STOCK
 STATIC_ROOT = Path(__file__).resolve().parents[1] / "static"
 
 LOT05_COLLECTION: dict[str, Any] = {
-    "code": "LOT-005",
-    "slug": "lot-005-basalt",
-    "title": "LOT 005 · BASALT",
-    "subtitle": "Зимово-гірський технічний дроп і пошаровий Lookbook",
+    "code": "LOT-001",
+    "slug": "lot-001-sutura",
+    "title": "LOT 001 · SUTURA",
+    "subtitle": "Архівний технічний верхній одяг, трикотаж та високогірний дроп",
     "season": "AW26/27",
     "description": (
-        "Інтерактивний високогірний і міжсезонний дроп CORPUS TERRAE: "
-        "базові шари Merino 260, фліс Polartec Pyro, мембрана Couloir 3L Pro, "
-        "експедиційний пуховик Magma 800FP та спорядження для альпінізму й фрірайду."
+        "Єдина номерна колекція CORPUS TERRAE: 3L-мембрана, вощене полотно, "
+        "меринос 260 г/м², сирий 14oz денім, пух 800FP та взуття Vibram-профілю."
     ),
-    "cover_image_url": "/static/assets/images/look-08-heli-camp.webp",
+    "cover_image_url": "/static/assets/images/look-01-terra-rossa.webp",
     "status": "published",
-    "sort_order": 3,
+    "sort_order": 1,
     "featured_slugs": {
         "calce-light-shell",
         "couloir-3l-pro-shell",
@@ -39,12 +38,12 @@ LOT05_PRODUCTS: list[dict[str, Any]] = [
         "slug": "light-tech-mesh-top",
         "name": "Лонгслів Light Tech Mesh Top",
         "brand": "CORPUS TERRAE",
-        "safety_cert": "LOT 005 · BASE",
+        "safety_cert": "LOT 001 · BASE",
         "description": (
             "Легкий дихаючий лонгслів із мікросітчастої технічної пряжі з плоскими "
             "швами для активного міжсезонного нашарування."
         ),
-        "image": "/static/assets/images/ct-oxidized-knit.webp",
+        "image": "/static/assets/images/ct-light-tech-mesh.webp",
         "variants": [
             ("CT-L5-MESH-S", "S", "Chalk / Bone", 210, Decimal("4200.00")),
             ("CT-L5-MESH-M", "M", "Chalk / Bone", 225, Decimal("4200.00")),
@@ -56,12 +55,12 @@ LOT05_PRODUCTS: list[dict[str, Any]] = [
         "slug": "trail-crew-socks",
         "name": "Шкарпетки Trail Crew Socks",
         "brand": "CORPUS TERRAE",
-        "safety_cert": "LOT 005 · TRAIL",
+        "safety_cert": "LOT 001 · TRAIL",
         "description": (
             "Міжсезонні технічні шкарпетки середньої висоти із зональною "
             "компресією стопи та посиленим носком."
         ),
-        "image": "/static/assets/images/ct-summit-merino-socks.webp",
+        "image": "/static/assets/images/ct-trail-crew-socks.webp",
         "variants": [
             ("CT-L5-TSCK-SM", "S/M", "Bone / Ash", 75, Decimal("950.00")),
             ("CT-L5-TSCK-LXL", "L/XL", "Bone / Ash", 85, Decimal("950.00")),
@@ -72,7 +71,7 @@ LOT05_PRODUCTS: list[dict[str, Any]] = [
         "slug": "calce-light-shell",
         "name": "Вітрівка-анорак Calce Light Shell",
         "brand": "CORPUS TERRAE",
-        "safety_cert": "LOT 005 · RIPSTOP",
+        "safety_cert": "LOT 001 · RIPSTOP",
         "description": (
             "Невагомий міжсезонний анорак із крейдяно-білого мікроріпстопу "
             "з вологовідштовхувальним покриттям DWR та утяжками по низу."
@@ -89,7 +88,7 @@ LOT05_PRODUCTS: list[dict[str, Any]] = [
         "slug": "alabaster-ripstop-pants",
         "name": "Легкі технічні штани Alabaster Ripstop",
         "brand": "CORPUS TERRAE",
-        "safety_cert": "LOT 005 · RIPSTOP",
+        "safety_cert": "LOT 001 · RIPSTOP",
         "description": (
             "Легкі артикульовані штани відтінку Ice Ash із міцного ріпстопу, "
             "потайною вентиляцією на стегнах і фіксаторами щиколотки."
@@ -106,7 +105,7 @@ LOT05_PRODUCTS: list[dict[str, Any]] = [
         "slug": "nivis-light-hood",
         "name": "Легкий каптур-гейтор Nivis Light Hood",
         "brand": "CORPUS TERRAE",
-        "safety_cert": "LOT 005 · SHELL",
+        "safety_cert": "LOT 001 · SHELL",
         "description": (
             "Анатомічний знімний каптур-гейтор із матового вітрозахисного "
             "ріпстопу з мікрорегулюванням посадки по потилиці."
@@ -121,12 +120,12 @@ LOT05_PRODUCTS: list[dict[str, Any]] = [
         "slug": "trail-tactile-gloves",
         "name": "Тонкі рукавиці Trail Tactile Gloves",
         "brand": "CORPUS TERRAE",
-        "safety_cert": "LOT 005 · TACTILE",
+        "safety_cert": "LOT 001 · TACTILE",
         "description": (
             "Тонкі еластичні вітрозахисні рукавиці із силіконовим протектором "
             "долоні та чутливими сенсорними накладками."
         ),
-        "image": "/static/assets/images/ct-stratum-hood.webp",
+        "image": "/static/assets/images/ct-trail-tactile-gloves.webp",
         "variants": [
             ("CT-L5-TGLV-S", "S", "Basalt Black", 80, Decimal("2900.00")),
             ("CT-L5-TGLV-M", "M", "Basalt Black", 85, Decimal("2900.00")),
@@ -138,12 +137,12 @@ LOT05_PRODUCTS: list[dict[str, Any]] = [
         "slug": "solum-trail-low",
         "name": "Трейлові черевики Solum Trail Low",
         "brand": "CORPUS TERRAE",
-        "safety_cert": "LOT 005 · TRAIL",
+        "safety_cert": "LOT 001 · TRAIL",
         "description": (
             "Низькі трейлові черевики з балістичного ріпстопу та посиленим "
             "рантом для кам'янистих маршрутів і вологої ґрунтівки."
         ),
-        "image": "/static/assets/images/ct-solum-boots.webp",
+        "image": "/static/assets/images/ct-solum-trail-low.webp",
         "variants": [
             ("CT-L5-STRL-38", "38", "Bone / Basalt", 780, Decimal("13900.00")),
             ("CT-L5-STRL-39", "39", "Bone / Basalt", 810, Decimal("13900.00")),
@@ -157,7 +156,7 @@ LOT05_PRODUCTS: list[dict[str, Any]] = [
         "slug": "merino-core-260-top",
         "name": "Термокофта Merino Core 260 Top",
         "brand": "CORPUS TERRAE",
-        "safety_cert": "LOT 005 · MERINO 260",
+        "safety_cert": "LOT 001 · MERINO 260",
         "description": (
             "Щільна базова термокофта зі 100% вовни мериносу 260 г/м² з високим "
             "коміром-стійкою та плоскими антифрикційними швами."
@@ -174,7 +173,7 @@ LOT05_PRODUCTS: list[dict[str, Any]] = [
         "slug": "merino-core-260-legging",
         "name": "Термоштани Merino Core 260 Legging",
         "brand": "CORPUS TERRAE",
-        "safety_cert": "LOT 005 · MERINO 260",
+        "safety_cert": "LOT 001 · MERINO 260",
         "description": (
             "Базові термоштани з вовни мериносу 260 г/м² з анатомічною ластовицею "
             "для багатошарового гірського екіпірування."
@@ -191,7 +190,7 @@ LOT05_PRODUCTS: list[dict[str, Any]] = [
         "slug": "summit-merino-socks",
         "name": "Термошкарпетки Summit Merino Socks",
         "brand": "CORPUS TERRAE",
-        "safety_cert": "LOT 005 · MERINO",
+        "safety_cert": "LOT 001 · MERINO",
         "description": (
             "Високі експедиційні термошкарпетки з мериносу з махровим захистом "
             "гомілки та амортизацією під жорсткі черевики."
@@ -207,7 +206,7 @@ LOT05_PRODUCTS: list[dict[str, Any]] = [
         "slug": "polartec-pyro-fleece",
         "name": "Фліс-куртка Polartec Pyro",
         "brand": "CORPUS TERRAE",
-        "safety_cert": "LOT 005 · POLARTEC",
+        "safety_cert": "LOT 001 · POLARTEC",
         "description": (
             "Високоворсовий технічний фліс Polartec Thermal Pro з нейлоновими "
             "накладками на плечах і нагрудною кишенею на блискавці YKK."
@@ -225,7 +224,7 @@ LOT05_PRODUCTS: list[dict[str, Any]] = [
         "slug": "bivouac-primaloft-pants",
         "name": "Утеплені штани-самоскиди Bivouac Primaloft",
         "brand": "CORPUS TERRAE",
-        "safety_cert": "LOT 005 · PRIMALOFT",
+        "safety_cert": "LOT 001 · PRIMALOFT",
         "description": (
             "Бівуачні утеплені штани-самоскиди з утеплювачем PrimaLoft Gold "
             "та повними бічними блискавками для вдягання без зняття черевиків."
@@ -242,7 +241,7 @@ LOT05_PRODUCTS: list[dict[str, Any]] = [
         "slug": "couloir-3l-pro-shell",
         "name": "Куртка-хардшелл Couloir 3L Pro",
         "brand": "CORPUS TERRAE",
-        "safety_cert": "LOT 005 · 3L 28K",
+        "safety_cert": "LOT 001 · 3L 28K",
         "description": (
             "Штурмова гірська 3L-мембрана 28 000 мм із проклеєними швами, "
             "капюшоном під шолом і водозахисними блискавками AquaGuard."
@@ -260,7 +259,7 @@ LOT05_PRODUCTS: list[dict[str, Any]] = [
         "slug": "magma-800-down-jacket",
         "name": "Експедиційний пуховик Magma 800 Down",
         "brand": "CORPUS TERRAE",
-        "safety_cert": "LOT 005 · 800FP",
+        "safety_cert": "LOT 001 · 800FP",
         "description": (
             "Теплий табірний пуховик із гідрофобним пухом 800FP та об'ємним "
             "кроєм для вдягання поверх 3L-мембрани за температури до -25°C."
@@ -277,12 +276,12 @@ LOT05_PRODUCTS: list[dict[str, Any]] = [
         "slug": "ridge-ribbed-beanie",
         "name": "Шапка-біні Ridge Ribbed Beanie",
         "brand": "CORPUS TERRAE",
-        "safety_cert": "LOT 005 · MERINO",
+        "safety_cert": "LOT 001 · MERINO",
         "description": (
             "Щільна двошарова шапка-біні грубої в'язки з мериносової вовни "
             "з відворотом та сліпим штампом SUTURA."
         ),
-        "image": "/static/assets/images/ct-stratum-hood.webp",
+        "image": "/static/assets/images/ct-ridge-beanie.webp",
         "variants": [
             ("CT-L5-BEAN-OS", "One Size", "Charcoal", 130, Decimal("2400.00")),
         ],
@@ -292,12 +291,12 @@ LOT05_PRODUCTS: list[dict[str, Any]] = [
         "slug": "talus-3l-mittens",
         "name": "Рукавиці-краги Talus 3L Mittens",
         "brand": "CORPUS TERRAE",
-        "safety_cert": "LOT 005 · 3L MITT",
+        "safety_cert": "LOT 001 · 3L MITT",
         "description": (
             "Експедиційні рукавиці-краги з тришарової мембрани, шкіряною "
             "долонею та утеплювачем PrimaLoft для високого холоду."
         ),
-        "image": "/static/assets/images/ct-bivouac-shell.webp",
+        "image": "/static/assets/images/ct-talus-3l-mittens.webp",
         "variants": [
             ("CT-L5-MITT-M", "M", "Basalt Black", 240, Decimal("4200.00")),
             ("CT-L5-MITT-L", "L", "Basalt Black", 260, Decimal("4200.00")),
@@ -308,12 +307,12 @@ LOT05_PRODUCTS: list[dict[str, Any]] = [
         "slug": "glacier-vibram-boots",
         "name": "Зимові черевики Glacier Vibram",
         "brand": "CORPUS TERRAE",
-        "safety_cert": "LOT 005 · VIBRAM",
+        "safety_cert": "LOT 001 · VIBRAM",
         "description": (
             "Високі утеплені гірські черевики з мембраною, захисним гумовим "
             "рантом і морозостійкою підошвою Vibram Arctic Grip."
         ),
-        "image": "/static/assets/images/ct-solum-boots.webp",
+        "image": "/static/assets/images/ct-glacier-vibram.webp",
         "variants": [
             ("CT-L5-GLAC-41", "41", "Basalt Black", 1380, Decimal("17900.00")),
             ("CT-L5-GLAC-42", "42", "Basalt Black", 1430, Decimal("17900.00")),
@@ -327,7 +326,7 @@ LOT05_PRODUCTS: list[dict[str, Any]] = [
         "slug": "piste-3l-bib",
         "name": "Напівкомбінезон Piste 3L Bib",
         "brand": "CORPUS TERRAE",
-        "safety_cert": "LOT 005 · 3L BIB",
+        "safety_cert": "LOT 001 · 3L BIB",
         "description": (
             "Фрірайдний 3L-напівкомбінезон із посиленням Cordura від кантів, "
             "високим нагрудником під лавинний біпер та снігозахисними гетрами."
@@ -349,7 +348,7 @@ LOT05_PRODUCTS: list[dict[str, Any]] = [
             "Полегшений гірськолижний та альпіністський шолом із матовим "
             "композитним корпусом і регульованою вентиляцією."
         ),
-        "image": "/static/assets/images/ct-stratum-hood.webp",
+        "image": "/static/assets/images/ct-vertex-alpine.webp",
         "variants": [
             ("CT-L5-HELM-SM", "S/M", "Basalt Matte", 430, Decimal("6400.00")),
             ("CT-L5-HELM-LXL", "L/XL", "Basalt Matte", 470, Decimal("6400.00")),
@@ -360,12 +359,12 @@ LOT05_PRODUCTS: list[dict[str, Any]] = [
         "slug": "sutura-frost-goggles",
         "name": "Маска-ґоґли Sutura Frost Goggles",
         "brand": "CORPUS TERRAE",
-        "safety_cert": "LOT 005 · UV400",
+        "safety_cert": "LOT 001 · UV400",
         "description": (
             "Безрамкова фрірайд-маска з циліндричною антизапотіваючою лінзою "
             "Smoked Mirror та магнітною системою швидкої заміни."
         ),
-        "image": "/static/assets/images/ct-specimen-shell.webp",
+        "image": "/static/assets/images/ct-sutura-frost-goggles.webp",
         "variants": [
             ("CT-L5-GOGL-OS", "One Size", "Smoked Mirror", 190, Decimal("5900.00")),
         ],
@@ -375,12 +374,12 @@ LOT05_PRODUCTS: list[dict[str, Any]] = [
         "slug": "ridge-28l-ski-pack",
         "name": "Лавинний рюкзак Ridge 28L Ski/Board",
         "brand": "CORPUS TERRAE",
-        "safety_cert": "LOT 005 · CORDURA",
+        "safety_cert": "LOT 001 · CORDURA",
         "description": (
             "Гірський рюкзак 28L з окремим відсіком під лопату й щуп, "
             "діагональним кріпленням лиж і вертикальним кріпленням сноуборду."
         ),
-        "image": "/static/assets/images/ct-radix-pack.webp",
+        "image": "/static/assets/images/ct-ridge-28l-pack.webp",
         "variants": [
             ("CT-L5-PACK-28", "28L", "Basalt Black", 1120, Decimal("11200.00")),
         ],
@@ -389,11 +388,11 @@ LOT05_PRODUCTS: list[dict[str, Any]] = [
 
 LOT05_LOOKBOOKS: list[dict[str, Any]] = [
     {
-        "code": "look-07",
+        "code": "look-04",
         "title": "EQUUS NIGHT",
         "subtitle": "Calce Light Shell · Alabaster Ripstop · Nivis Hood",
         "image_url": "/static/assets/images/look-07-equus-night.webp",
-        "sort_order": 7,
+        "sort_order": 4,
         "subjects": [
             {
                 "code": "EQUUS-RIDER-01",
@@ -407,45 +406,33 @@ LOT05_LOOKBOOKS: list[dict[str, Any]] = [
                 "sort_order": 1,
                 "items": [
                     (
-                        "light-tech-mesh-top",
-                        "base",
-                        1,
-                        "Дихаючий базовий лонгслів під легкий анорак",
-                    ),
-                    (
-                        "trail-crew-socks",
-                        "base",
-                        2,
-                        "Трекінгові шкарпетки середньої посадки",
-                    ),
-                    (
                         "calce-light-shell",
                         "shell",
-                        3,
+                        1,
                         "Тонкий незимовий ріпстоп-анорак із захистом від вітру",
                     ),
                     (
                         "alabaster-ripstop-pants",
                         "shell",
-                        4,
+                        2,
                         "Легкі технічні штани вільного крою з ріпстопу",
                     ),
                     (
                         "nivis-light-hood",
                         "accessories",
-                        5,
+                        3,
                         "Знімний легкий каптур-гейтор у тон анорака",
                     ),
                     (
                         "trail-tactile-gloves",
                         "accessories",
-                        6,
+                        4,
                         "Тонкі тактильні рукавиці для прохолодної ночі",
                     ),
                     (
                         "solum-trail-low",
                         "footwear",
-                        7,
+                        5,
                         "Низькі трейлові черевики з чіпким протектором",
                     ),
                 ],
@@ -453,11 +440,11 @@ LOT05_LOOKBOOKS: list[dict[str, Any]] = [
         ],
     },
     {
-        "code": "look-08",
+        "code": "look-05",
         "title": "HELI CAMP",
-        "subtitle": "Magma 800 Down · Couloir 3L Pro · Bivouac Primaloft",
+        "subtitle": "Magma 800 Down · Bivouac Primaloft · Talus 3L Mittens",
         "image_url": "/static/assets/images/look-08-heli-camp.webp",
-        "sort_order": 8,
+        "sort_order": 5,
         "subjects": [
             {
                 "code": "CAMP-ALPINIST-01",
@@ -469,63 +456,33 @@ LOT05_LOOKBOOKS: list[dict[str, Any]] = [
                 "sort_order": 1,
                 "items": [
                     (
-                        "merino-core-260-top",
-                        "base",
+                        "magma-800-down-jacket",
+                        "insulation",
                         1,
-                        "Щільна мериносова термокофта 260 г/м²",
-                    ),
-                    (
-                        "merino-core-260-legging",
-                        "base",
-                        2,
-                        "Нижній шар під утеплені штани-самоскиди",
-                    ),
-                    (
-                        "summit-merino-socks",
-                        "base",
-                        3,
-                        "Високі термошкарпетки з мериносу для холодного табору",
-                    ),
-                    (
-                        "polartec-pyro-fleece",
-                        "mid",
-                        4,
-                        "Теплий дихаючий флісовий середній шар",
+                        "Експедиційний пуховик 800FP для холодного табору",
                     ),
                     (
                         "bivouac-primaloft-pants",
                         "mid",
-                        5,
+                        2,
                         "Утеплені штани-самоскиди з бічними блискавками",
-                    ),
-                    (
-                        "couloir-3l-pro-shell",
-                        "shell",
-                        6,
-                        "Тришарова штурмова мембрана під табірний пуховик",
-                    ),
-                    (
-                        "magma-800-down-jacket",
-                        "insulation",
-                        7,
-                        "Експедиційний пуховик 800FP поверх мембрани в таборі",
                     ),
                     (
                         "ridge-ribbed-beanie",
                         "accessories",
-                        8,
+                        3,
                         "Щільна вовняна біні в рубчик",
                     ),
                     (
                         "talus-3l-mittens",
                         "accessories",
-                        9,
+                        4,
                         "Утеплені штурмові рукавиці-краги 3L",
                     ),
                     (
                         "glacier-vibram-boots",
                         "footwear",
-                        10,
+                        5,
                         "Утеплені зимові черевики на підошві Vibram",
                     ),
                 ],
@@ -533,11 +490,11 @@ LOT05_LOOKBOOKS: list[dict[str, Any]] = [
         ],
     },
     {
-        "code": "look-09",
+        "code": "look-06",
         "title": "COULOIR MIST",
         "subtitle": "Couloir 3L Pro · Piste 3L Bib · Ridge 28L",
         "image_url": "/static/assets/images/look-09-couloir-mist.webp",
-        "sort_order": 9,
+        "sort_order": 6,
         "subjects": [
             {
                 "code": "COULOIR-RIDER-01",
@@ -551,69 +508,45 @@ LOT05_LOOKBOOKS: list[dict[str, Any]] = [
                 "sort_order": 1,
                 "items": [
                     (
-                        "merino-core-260-top",
-                        "base",
-                        1,
-                        "Перший теплозберігаючий шар із мериносу 260 г/м²",
-                    ),
-                    (
-                        "merino-core-260-legging",
-                        "base",
-                        2,
-                        "Нижній термошар під мембранний напівкомбінезон",
-                    ),
-                    (
-                        "summit-merino-socks",
-                        "base",
-                        3,
-                        "Гірськолижні термошкарпетки з посиленою гомілкою",
-                    ),
-                    (
-                        "polartec-pyro-fleece",
-                        "mid",
-                        4,
-                        "Утеплюючий фліс у відтінку Moss / Ash",
-                    ),
-                    (
                         "couloir-3l-pro-shell",
                         "shell",
-                        5,
+                        1,
                         "Штурмова 3L-мембрана у кольорі Moss Olive",
                     ),
                     (
                         "piste-3l-bib",
                         "shell",
-                        6,
+                        2,
                         "Захисний 3L напівкомбінезон зі снігозахисними гетрами",
                     ),
                     (
                         "vertex-alpine-helmet",
                         "accessories",
-                        7,
+                        3,
                         "Полегшений гірський фрірайд-шолом",
                     ),
                     (
                         "sutura-frost-goggles",
                         "accessories",
-                        8,
+                        4,
                         "Гірськолижна маска із дзеркальною лінзою Smoked Mirror",
                     ),
                     (
                         "ridge-28l-ski-pack",
                         "accessories",
-                        9,
+                        5,
                         "Лавинний рюкзак 28L із кріпленням лиж і сноуборду",
                     ),
                     (
                         "talus-3l-mittens",
                         "accessories",
-                        10,
+                        6,
                         "Мембранні рукавиці-краги для холодного спуску",
                     ),
                     (
                         "glacier-vibram-boots",
                         "footwear",
-                        11,
+                        7,
                         "Жорсткі зимові черевики з протектором Vibram",
                     ),
                 ],
@@ -625,7 +558,17 @@ LOT05_LOOKBOOKS: list[dict[str, Any]] = [
 
 def _verify_static_webp_assets() -> None:
     """Перевірити, що кожен .webp файл із сіду LOT 005 реально існує на диску."""
-    # 1. Збираємо всі URL-адреси зображень колекції, товарів, сцен і портретів
+    # 1. Збираємо всі URL-адреси і перевіряємо 1-до-1 унікальність пакшотів товарів
+    seen_packshots: dict[str, str] = {}
+    for item in LOT05_PRODUCTS:
+        img_url = str(item["image"])
+        if img_url in seen_packshots:
+            raise ValueError(
+                f"Дубль студійного пакшоту {img_url} для "
+                f"{seen_packshots[img_url]} та {item['slug']}"
+            )
+        seen_packshots[img_url] = str(item["slug"])
+
     urls: list[str] = [LOT05_COLLECTION["cover_image_url"]]
     urls.extend(item["image"] for item in LOT05_PRODUCTS)
     for lb in LOT05_LOOKBOOKS:
@@ -701,10 +644,10 @@ def seed_lot05() -> dict[str, int]:
         )
         collection_id = int(cur.fetchone()["id"])
 
-        # 4. Ідемпотентно створюємо/оновлюємо товари LOT 005, SKU, фото та inventory
+        # 4. Ідемпотентно синхронізуємо товари розширення LOT 001, SKU й сток
         prod_by_slug: dict[str, int] = {}
         variants_upserted = 0
-        for sort_idx, item in enumerate(LOT05_PRODUCTS, start=1):
+        for sort_idx, item in enumerate(LOT05_PRODUCTS, start=16):
             cur.execute(
                 """
                 INSERT INTO products (
@@ -799,8 +742,12 @@ def seed_lot05() -> dict[str, int]:
                 cur.execute(
                     """
                     UPDATE product_images
-                    SET url = %s, sort_order = %s, is_primary = %s
-                    WHERE product_id = %s AND variant_id = %s
+                    SET url = %s, sort_order = %s, is_primary = %s,
+                        image_role = 'product_studio',
+                        source_model_look_id = NULL
+                    WHERE product_id = %s
+                      AND variant_id = %s
+                      AND image_role = 'product_studio'
                     """,
                     (item["image"], var_idx, var_idx == 0, prod_id, var_id),
                 )
@@ -808,9 +755,10 @@ def seed_lot05() -> dict[str, int]:
                     cur.execute(
                         """
                         INSERT INTO product_images (
-                            product_id, variant_id, url, sort_order, is_primary
+                            product_id, variant_id, url, sort_order, is_primary,
+                            image_role
                         )
-                        VALUES (%s, %s, %s, %s, %s)
+                        VALUES (%s, %s, %s, %s, %s, 'product_studio')
                         """,
                         (prod_id, var_id, item["image"], var_idx, var_idx == 0),
                     )
@@ -878,8 +826,10 @@ def seed_lot05() -> dict[str, int]:
                 subject_id = int(cur.fetchone()["id"])
                 subjects_upserted += 1
 
+                subject_product_ids: list[int] = []
                 for prod_slug, layer_group, layer_order, layer_note in subj["items"]:
                     prod_id = prod_by_slug[prod_slug]
+                    subject_product_ids.append(prod_id)
                     if prod_id not in scene_product_ids:
                         scene_product_ids.append(prod_id)
                     cur.execute(
@@ -898,6 +848,23 @@ def seed_lot05() -> dict[str, int]:
                     )
                     items_upserted += 1
 
+                cur.execute(
+                    """
+                    DELETE FROM lookbook_subject_items
+                    WHERE subject_id = %s
+                      AND NOT (product_id = ANY(%s))
+                    """,
+                    (subject_id, subject_product_ids),
+                )
+
+            cur.execute(
+                """
+                DELETE FROM lookbook_products
+                WHERE lookbook_id = %s
+                  AND NOT (product_id = ANY(%s))
+                """,
+                (lb_id, scene_product_ids),
+            )
             for lp_idx, prod_id in enumerate(scene_product_ids, start=1):
                 cur.execute(
                     """
@@ -908,6 +875,11 @@ def seed_lot05() -> dict[str, int]:
                     """,
                     (lb_id, prod_id, lp_idx),
                 )
+
+        # 5b. Синхронізуємо DAM backfill, картки моделей і фулл-луки LOT 005
+        from db.seed_creative import seed_creative_domain
+
+        seed_creative_domain(cur)
 
     # 6. Повертаємо зведення операції для CLI-звіту та перевірок
     return {
@@ -920,10 +892,10 @@ def seed_lot05() -> dict[str, int]:
 
 
 def main() -> None:
-    """Точка входу CLI для ідемпотентного запуску сідера LOT 005 · BASALT."""
+    """Точка входу CLI для ідемпотентного запуску сідера LOT 001 · SUTURA (04–06)."""
     summary = seed_lot05()
     print(
-        "OK: LOT 005 · BASALT синхронізовано — "
+        "OK: LOT 001 · SUTURA (сцени 04–06) синхронізовано — "
         f"товарів: {summary['products']}, "
         f"варіантів: {summary['variants']}, "
         f"сцен Lookbook: {summary['lookbooks']}, "

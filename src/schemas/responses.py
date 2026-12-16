@@ -13,11 +13,12 @@ class HealthResponse(BaseModel):
 
 
 class PublicConfigResponse(BaseModel):
-    """Схема публічних URL-адрес суміжних сервісів для вітрини."""
+    """Схема публічних URL-адрес суміжних сервісів і версії статики для вітрини."""
 
     bank_public_url: str
     crm_public_url: str
     store_public_url: str
+    asset_version: str = ""
 
 
 class PublicUserOut(BaseModel):
@@ -95,6 +96,12 @@ class LogoutResponse(BaseModel):
     status: str
     refresh_revoked: bool
     access_revoked: bool
+
+
+class ChangePasswordResponse(BaseModel):
+    """Підтвердження успішної зміни пароля поточного користувача."""
+
+    ok: bool = True
 
 
 class AddressListResponse(BaseModel):
@@ -373,6 +380,38 @@ class RepeatOrderResponse(BaseModel):
     skipped: list[SkippedRepeatItemOut] = Field(default_factory=list)
     order_id: int
     cart: CartSnapshotResponse
+
+
+class OrderTrackItemOut(BaseModel):
+    """Безпечна позиція замовлення для публічного відстеження без PII."""
+
+    name: str
+    size: str
+    qty: int
+    price: float
+
+
+class OrderTrackHistoryItemOut(BaseModel):
+    """Безпечний запис історії статусів замовлення без даних персоналу."""
+
+    from_status: str | None = None
+    to_status: str
+    created_at: str
+
+
+class OrderTrackResponse(BaseModel):
+    """Публічний зріз статусу замовлення для гостьового відстеження без PII."""
+
+    order_id: int
+    status: str
+    created_at: str
+    fulfillment_type: str | None = None
+    carrier: str | None = None
+    tracking_number: str | None = None
+    delivery_city: str | None = None
+    items: list[OrderTrackItemOut] = Field(default_factory=list)
+    total: float
+    status_history: list[OrderTrackHistoryItemOut] = Field(default_factory=list)
 
 
 class AdminOrderOut(OrderOut):

@@ -161,6 +161,7 @@ class PublishCollectionRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     publish_products: bool = True
+    publish_creative: bool = False
 
 
 class StudioVariantCreate(BaseModel):
@@ -303,6 +304,12 @@ class StudioImageCreate(BaseModel):
 
     url: str = Field(min_length=1, max_length=500)
     is_primary: bool = True
+    media_asset_id: int | None = Field(default=None, gt=0)
+    image_role: Literal["product_studio", "product_detail", "product_on_model"] = (
+        "product_studio"
+    )
+    model_id: int | None = Field(default=None, gt=0)
+    worn_size_note: str = Field(default="", max_length=120)
 
     @field_validator("url")
     @classmethod
@@ -312,6 +319,14 @@ class StudioImageCreate(BaseModel):
         if validated is None:
             raise ValueError("URL зображення є обов'язковим")
         return validated
+
+    @field_validator("worn_size_note", mode="before")
+    @classmethod
+    def coerce_worn_size_note(cls, value: object) -> object:
+        """Перетворити None на порожній рядок для нотатки розміру на моделі."""
+        if value is None:
+            return ""
+        return value
 
 
 class MediaUploadRequest(BaseModel):
@@ -376,6 +391,8 @@ class StudioLookbookCreate(BaseModel):
     sort_order: int = Field(default=0, ge=0, le=9999)
     is_active: bool = True
     product_ids: list[int] = Field(default_factory=list)
+    media_asset_id: int | None = Field(default=None, gt=0)
+    video_asset_id: int | None = Field(default=None, gt=0)
 
     @field_validator("subtitle", mode="before")
     @classmethod
@@ -432,6 +449,8 @@ class StudioLookbookUpdate(BaseModel):
     sort_order: int | None = Field(default=None, ge=0, le=9999)
     is_active: bool | None = None
     product_ids: list[int] | None = None
+    media_asset_id: int | None = Field(default=None, gt=0)
+    video_asset_id: int | None = Field(default=None, gt=0)
 
     @field_validator("code")
     @classmethod
@@ -553,6 +572,9 @@ class StudioLookbookSubjectCreate(BaseModel):
         allow_inf_nan=False,
     )
     sort_order: int = Field(default=0, ge=0, le=9999)
+    model_id: int | None = Field(default=None, gt=0)
+    model_look_id: int | None = Field(default=None, gt=0)
+    portrait_media_asset_id: int | None = Field(default=None, gt=0)
     items: list[StudioLookbookSubjectItemInput] = Field(
         default_factory=list,
         max_length=50,
@@ -643,6 +665,9 @@ class StudioLookbookSubjectUpdate(BaseModel):
         allow_inf_nan=False,
     )
     sort_order: int | None = Field(default=None, ge=0, le=9999)
+    model_id: int | None = Field(default=None, gt=0)
+    model_look_id: int | None = Field(default=None, gt=0)
+    portrait_media_asset_id: int | None = Field(default=None, gt=0)
     items: list[StudioLookbookSubjectItemInput] | None = Field(
         default=None,
         max_length=50,

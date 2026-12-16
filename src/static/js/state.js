@@ -13,6 +13,7 @@ const STORAGE_KEYS = {
   promoCode: "ct_promo_code",
   loggedOutManually: "ct_logged_out_manually",
   guestCart: "ct_guest_cart",
+  recentSlugs: "ct_recent_slugs",
 };
 
 export const SLUG_IMAGE_MAP = {
@@ -31,6 +32,29 @@ export const SLUG_IMAGE_MAP = {
   "raw-rib-tank": "/static/assets/images/ct-raw-tank.webp",
   "archivio-tailored-coat": "/static/assets/images/ct-archivio-coat.webp",
   "pinstripe-wide-trousers": "/static/assets/images/ct-pinstripe-trousers.webp",
+  "obsidian-storm-poncho": "/static/assets/images/ct-obsidian-poncho.webp",
+  "feldspar-ripstop-shorts": "/static/assets/images/ct-feldspar-shorts.webp",
+  "light-tech-mesh-top": "/static/assets/images/ct-light-tech-mesh.webp",
+  "trail-crew-socks": "/static/assets/images/ct-trail-crew-socks.webp",
+  "calce-light-shell": "/static/assets/images/ct-calce-light-shell.webp",
+  "alabaster-ripstop-pants": "/static/assets/images/ct-alabaster-ripstop.webp",
+  "nivis-light-hood": "/static/assets/images/ct-nivis-light-hood.webp",
+  "trail-tactile-gloves": "/static/assets/images/ct-trail-tactile-gloves.webp",
+  "solum-trail-low": "/static/assets/images/ct-solum-trail-low.webp",
+  "merino-core-260-top": "/static/assets/images/ct-merino-core-top.webp",
+  "merino-core-260-legging": "/static/assets/images/ct-merino-core-legging.webp",
+  "summit-merino-socks": "/static/assets/images/ct-summit-merino-socks.webp",
+  "polartec-pyro-fleece": "/static/assets/images/ct-polartec-pyro.webp",
+  "bivouac-primaloft-pants": "/static/assets/images/ct-bivouac-primaloft.webp",
+  "couloir-3l-pro-shell": "/static/assets/images/ct-couloir-3l-pro.webp",
+  "magma-800-down-jacket": "/static/assets/images/ct-magma-800-down.webp",
+  "ridge-ribbed-beanie": "/static/assets/images/ct-ridge-beanie.webp",
+  "talus-3l-mittens": "/static/assets/images/ct-talus-3l-mittens.webp",
+  "glacier-vibram-boots": "/static/assets/images/ct-glacier-vibram.webp",
+  "piste-3l-bib": "/static/assets/images/ct-piste-3l-bib.webp",
+  "vertex-alpine-helmet": "/static/assets/images/ct-vertex-alpine.webp",
+  "sutura-frost-goggles": "/static/assets/images/ct-sutura-frost-goggles.webp",
+  "ridge-28l-ski-pack": "/static/assets/images/ct-ridge-28l-pack.webp",
 };
 
 export const ORDER_STATUS_META = {
@@ -124,6 +148,7 @@ export const state = {
   collections: [],
   lookbooks: [],
   allProducts: [],
+  catalogTotal: 0,
   products: [],
   activeCategory: "Усі",
   activeCollection: "Усі",
@@ -155,6 +180,7 @@ export const state = {
   wishlistIds: new Set(),
   wishlistItems: [],
   backInStockVariantIds: new Set(),
+  backInStockSubscriptions: [],
   supportTickets: [],
   supportNotifications: [],
 
@@ -183,7 +209,13 @@ export const state = {
   adminPromos: [],
   adminReconciliation: null,
   adminAnalytics: null,
-  activeAdminTab: "pos", // 'pos' | 'orders' | 'supply' | 'analytics' | 'promos' | 'reconciliation' | 'users' | 'studio'
+  adminAuditLogs: {
+    logs: [],
+    total: 0,
+    limit: 30,
+    offset: 0,
+  },
+  activeAdminTab: "pos", // 'pos' | 'orders' | 'supply' | 'analytics' | 'promos' | 'reconciliation' | 'users' | 'audit' | 'studio'
   studio: {
     collections: [],
     products: [],
@@ -206,6 +238,7 @@ export const state = {
     crmPublicUrl: "",
     storePublicUrl: "",
   },
+  assetVersion: "20261215a",
 };
 
 export function isAdminUser(user = state.user) {
@@ -257,6 +290,7 @@ export function clearAuthSession({ manual = false } = {}) {
   state.wishlistIds = new Set();
   state.wishlistItems = [];
   state.backInStockVariantIds = new Set();
+  state.backInStockSubscriptions = [];
   state.supportTickets = [];
   state.supportNotifications = [];
   state.supply = { suppliers: [], purchase_orders: [], transfers: [] };
@@ -266,6 +300,7 @@ export function clearAuthSession({ manual = false } = {}) {
   state.adminPromos = [];
   state.adminReconciliation = null;
   state.adminAnalytics = null;
+  state.adminAuditLogs = { logs: [], total: 0, limit: 30, offset: 0 };
   state.activeAdminTab = "pos";
   state.studio = {
     collections: [],
@@ -324,6 +359,57 @@ export function clearGuestCart() {
   writeStorage(STORAGE_KEYS.guestCart, "");
 }
 
+export function readRecentSlugs() {
+  const raw = readJsonStorage(STORAGE_KEYS.recentSlugs, []);
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .map((s) => String(s || "").trim())
+    .filter(Boolean)
+    .slice(0, 6);
+}
+
+export function recordRecentSlug(slug) {
+  const clean = String(slug || "").trim();
+  if (!clean) return readRecentSlugs();
+  const next = [clean, ...readRecentSlugs().filter((item) => item !== clean)].slice(0, 6);
+  writeStorage(STORAGE_KEYS.recentSlugs, JSON.stringify(next));
+  return next;
+}
+
+export function clearRecentSlugs() {
+  writeStorage(STORAGE_KEYS.recentSlugs, "");
+}
+
+export async function copyShareUrl(url, toastMessage = "Посилання скопійовано") {
+  const cleanUrl = String(url || "").trim();
+  if (!cleanUrl) return false;
+  try {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+      await navigator.clipboard.writeText(cleanUrl);
+      showToast(toastMessage);
+      return true;
+    }
+  } catch {
+    // Fallback below if clipboard permission is unavailable
+  }
+  try {
+    const tmp = document.createElement("textarea");
+    tmp.value = cleanUrl;
+    tmp.setAttribute("readonly", "");
+    tmp.style.position = "fixed";
+    tmp.style.opacity = "0";
+    document.body.appendChild(tmp);
+    tmp.select();
+    document.execCommand("copy");
+    tmp.remove();
+    showToast(toastMessage);
+    return true;
+  } catch {
+    showToast("Не вдалося скопіювати посилання", { type: "error" });
+    return false;
+  }
+}
+
 export function persistFulfillment(type, pickupLocationId) {
   state.cart.fulfillment_type = type === "pickup" ? "pickup" : "delivery";
   state.cart.pickup_location_id = pickupLocationId || null;
@@ -359,24 +445,34 @@ function isLocalMediaPath(url) {
   return typeof url === "string" && url.startsWith("/") && !url.startsWith("//");
 }
 
+export function withAssetVersion(url) {
+  if (typeof url !== "string") return "";
+  const clean = url.trim();
+  if (!clean.startsWith("/static/assets/images/") || clean.includes("?")) {
+    return clean;
+  }
+  const ver = String(state.assetVersion || "20261215a").trim();
+  return ver ? `${clean}?v=${encodeURIComponent(ver)}` : clean;
+}
+
 export function resolveProductImage(product) {
-  if (!product) return "/static/assets/images/ct-terroni-shell.webp";
+  if (!product) return withAssetVersion("/static/assets/images/ct-terroni-shell.webp");
   if (isLocalMediaPath(product.primary_image)) {
-    return product.primary_image;
+    return withAssetVersion(product.primary_image);
   }
   if (isLocalMediaPath(product.image_url)) {
-    return product.image_url;
+    return withAssetVersion(product.image_url);
   }
   if (Array.isArray(product.images)) {
     const primary = product.images.find((img) => img.is_primary && isLocalMediaPath(img.url));
-    if (primary) return primary.url;
+    if (primary) return withAssetVersion(primary.url);
     const anyStatic = product.images.find((img) => isLocalMediaPath(img.url));
-    if (anyStatic) return anyStatic.url;
+    if (anyStatic) return withAssetVersion(anyStatic.url);
   }
   if (product.slug && SLUG_IMAGE_MAP[product.slug]) {
-    return SLUG_IMAGE_MAP[product.slug];
+    return withAssetVersion(SLUG_IMAGE_MAP[product.slug]);
   }
-  return "/static/assets/images/ct-terroni-shell.webp";
+  return withAssetVersion("/static/assets/images/ct-terroni-shell.webp");
 }
 
 export function isSafeHttpUrl(url) {
@@ -405,6 +501,17 @@ export function findProductById(productId) {
     state.allProducts.find((p) => Number(p.id) === numId) ||
     state.products.find((p) => Number(p.id) === numId) ||
     state.wishlistItems.find((p) => Number(p.id) === numId) ||
+    null
+  );
+}
+
+export function findProductBySlug(slug) {
+  const clean = String(slug || "").trim().toLowerCase();
+  if (!clean) return null;
+  return (
+    state.allProducts.find((p) => String(p.slug || "").toLowerCase() === clean) ||
+    state.products.find((p) => String(p.slug || "").toLowerCase() === clean) ||
+    state.wishlistItems.find((p) => String(p.slug || "").toLowerCase() === clean) ||
     null
   );
 }
