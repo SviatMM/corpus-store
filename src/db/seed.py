@@ -1443,7 +1443,7 @@ def _migrate_static_png_to_webp(cur) -> None:
 
 def _run_pre_schema_migrations(cur) -> None:
     """Додати нові колонки у вже наявні таблиці перед створенням індексів schema.sql."""
-    cur.execute("SELECT to_regclass('public.products') AS tbl")
+    cur.execute("SELECT to_regclass('products') AS tbl")
     if cur.fetchone()["tbl"] is not None:
         cur.execute(
             """
@@ -1454,7 +1454,7 @@ def _run_pre_schema_migrations(cur) -> None:
             """
         )
 
-    cur.execute("SELECT to_regclass('public.product_variants') AS tbl")
+    cur.execute("SELECT to_regclass('product_variants') AS tbl")
     if cur.fetchone()["tbl"] is not None:
         cur.execute(
             """
@@ -1463,7 +1463,7 @@ def _run_pre_schema_migrations(cur) -> None:
             """
         )
 
-    cur.execute("SELECT to_regclass('public.orders') AS tbl")
+    cur.execute("SELECT to_regclass('orders') AS tbl")
     if cur.fetchone()["tbl"] is not None:
         cur.execute(
             """
@@ -1472,7 +1472,7 @@ def _run_pre_schema_migrations(cur) -> None:
             """
         )
 
-    cur.execute("SELECT to_regclass('public.outbox_events') AS tbl")
+    cur.execute("SELECT to_regclass('outbox_events') AS tbl")
     if cur.fetchone()["tbl"] is not None:
         cur.execute(
             """
@@ -1484,7 +1484,7 @@ def _run_pre_schema_migrations(cur) -> None:
             """
         )
 
-    cur.execute("SELECT to_regclass('public.promo_codes') AS tbl")
+    cur.execute("SELECT to_regclass('promo_codes') AS tbl")
     if cur.fetchone()["tbl"] is not None:
         cur.execute(
             """
@@ -1510,7 +1510,7 @@ def _run_pre_schema_migrations(cur) -> None:
                 SELECT 1
                 FROM pg_constraint
                 WHERE conname = %s
-                  AND conrelid = 'public.promo_codes'::regclass
+                  AND conrelid = 'promo_codes'::regclass
                 """,
                 (con_name,),
             )

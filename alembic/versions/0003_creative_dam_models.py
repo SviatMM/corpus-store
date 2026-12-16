@@ -485,7 +485,7 @@ BEGIN
     IF NOT EXISTS (
         SELECT 1 FROM pg_constraint
         WHERE conname = 'chk_product_images_role'
-          AND conrelid = 'public.product_images'::regclass
+          AND conrelid = 'product_images'::regclass
     ) THEN
         ALTER TABLE product_images
             ADD CONSTRAINT chk_product_images_role CHECK (
@@ -499,7 +499,7 @@ BEGIN
     IF NOT EXISTS (
         SELECT 1 FROM pg_constraint
         WHERE conname = 'chk_product_images_worn_note'
-          AND conrelid = 'public.product_images'::regclass
+          AND conrelid = 'product_images'::regclass
     ) THEN
         ALTER TABLE product_images
             ADD CONSTRAINT chk_product_images_worn_note CHECK (
