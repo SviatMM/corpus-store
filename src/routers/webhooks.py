@@ -1,10 +1,10 @@
 """HTTP-маршрути вхідних підписаних HMAC-SHA256 вебхуків (CORPUS BANK, CORPUS CRM)."""
 
-from fastapi import APIRouter, Header, Request
+from fastapi import APIRouter, BackgroundTasks, Header, Request
 from starlette.concurrency import run_in_threadpool
 
 from schemas.responses import BankWebhookResponse, CrmWebhookResponse
-from services import crm_bridge_service, order_service
+from services import crm_bridge_service, order_service, outbox_relay
 
 router = APIRouter(prefix="/api/v1/webhooks", tags=["webhooks"])
 
@@ -16,6 +16,7 @@ router = APIRouter(prefix="/api/v1/webhooks", tags=["webhooks"])
 )
 async def corpus_bank_webhook_route(
     request: Request,
+    background_tasks: BackgroundTasks,
     x_corpus_bank_signature: str = Header(default="", alias="X-Corpus-Bank-Signature"),
     x_corpus_bank_timestamp: str = Header(default="", alias="X-Corpus-Bank-Timestamp"),
 ) -> dict:
@@ -24,12 +25,17 @@ async def corpus_bank_webhook_route(
     raw_body = await request.body()
 
     # 2. Виносимо синхронну верифікацію підпису й роботу з PostgreSQL у threadpool
-    return await run_in_threadpool(
+    result = await run_in_threadpool(
         order_service.process_bank_webhook,
         raw_body,
         x_corpus_bank_signature,
         x_corpus_bank_timestamp,
     )
+
+    # 3. У serverless-режимі запускаємо неблокуючий inline-дренаж подій у CRM
+    if outbox_relay.should_inline_flush():
+        background_tasks.add_task(outbox_relay.flush_crm_outbox_best_effort)
+    return result
 
 
 @router.post(

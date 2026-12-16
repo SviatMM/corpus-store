@@ -2,6 +2,7 @@
 
 import base64
 import binascii
+import contextlib
 import re
 import shutil
 from pathlib import Path
@@ -235,7 +236,8 @@ def create_model(actor: dict[str, Any], req: BrandModelCreate) -> dict[str, Any]
         CREATIVE_STORAGE_ROOT / "models" / model["slug"] / "references"
     ).resolve()
     if refs_dir.is_relative_to(CREATIVE_STORAGE_ROOT.resolve()):
-        refs_dir.mkdir(parents=True, exist_ok=True)
+        with contextlib.suppress(OSError):
+            refs_dir.mkdir(parents=True, exist_ok=True)
     return {
         "model": model,
         "private_references_dir": f"storage/creative/models/{model['slug']}/references",
@@ -434,7 +436,16 @@ def upload_creative_media(
 
 def list_inbox_files() -> dict[str, Any]:
     """Повернути перелік сирих файлів у приватній папці storage/creative/inbox/."""
-    INBOX_DIR.mkdir(parents=True, exist_ok=True)
+    # 1. На read-only ФС (наприклад Vercel) без падіння повертаємо порожній список
+    if not INBOX_DIR.is_dir():
+        try:
+            INBOX_DIR.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            return {
+                "inbox_dir": "storage/creative/inbox",
+                "files": [],
+                "total": 0,
+            }
     files: list[dict[str, Any]] = []
     for entry in sorted(INBOX_DIR.iterdir(), key=lambda p: p.name.lower()):
         if not entry.is_file() or entry.name.startswith("."):

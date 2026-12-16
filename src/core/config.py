@@ -40,6 +40,7 @@ class Settings:
     store_public_url: str
     log_http: bool = True
     log_format: str = "pretty"
+    cron_secret: str = ""
 
 
 def load_settings() -> Settings:
@@ -47,10 +48,14 @@ def load_settings() -> Settings:
     # 1. Завантажуємо параметри оточення, БД, інтеграцій і криптографії
     database_url = os.getenv("DATABASE_URL", "dbname=store_db")
     app_env = os.getenv("APP_ENV", "development").strip().lower() or "development"
-    skip_startup_ddl = _parse_bool(os.getenv("SKIP_STARTUP_DDL", "0"))
+    skip_startup_ddl = _parse_bool(
+        os.getenv("SKIP_STARTUP_DDL"),
+        default=(os.getenv("VERCEL", "").strip() == "1"),
+    )
     log_sql = _parse_bool(os.getenv("LOG_SQL", "0"))
     log_http = _parse_bool(os.getenv("LOG_HTTP", "1"), default=True)
     log_format = os.getenv("LOG_FORMAT", "pretty").strip().lower() or "pretty"
+    cron_secret = os.getenv("CRON_SECRET", "").strip()
     novaposhta_api_key = os.getenv("NOVAPOSHTA_API_KEY", "").strip()
     jwt_secret = os.getenv("JWT_SECRET", DEV_DEFAULT_JWT_SECRET)
     jwt_ttl_seconds = int(os.getenv("JWT_TTL_SECONDS", "1800"))
@@ -130,6 +135,7 @@ def load_settings() -> Settings:
         store_public_url=store_public_url,
         log_http=log_http,
         log_format=log_format,
+        cron_secret=cron_secret,
     )
 
 

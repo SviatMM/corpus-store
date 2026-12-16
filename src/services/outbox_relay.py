@@ -62,6 +62,64 @@ def process_pending_refund_retries(
     )
 
 
+def _error_batch_stats(exc: Exception) -> dict:
+    """Сформувати безпечний підсумок батчу при транзитному збої віддаленого сервісу."""
+    err_msg = (str(exc).strip() or type(exc).__name__)[:500]
+    return {
+        "claimed": 0,
+        "published": 0,
+        "failed": 1,
+        "dead_lettered": 0,
+        "last_error": err_msg,
+    }
+
+
+def drain_once(*, crm_limit: int = 50, refund_limit: int = 20) -> dict:
+    """Виконати 1 батч CRM Outbox і 1 батч Bank Refund Retry без підйому 500."""
+    # 1. Проганяємо батч CRM Outbox із захистом від транзитних мережевих помилок
+    try:
+        crm_stats = relay_once(limit=crm_limit)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("[OUTBOX-DRAIN] Збій CRM Outbox батчу: %s", exc)
+        crm_stats = _error_batch_stats(exc)
+
+    # 2. Проганяємо батч ретраїв банківського рефанду ізольовано від CRM
+    try:
+        refund_stats = process_pending_refund_retries(limit=refund_limit)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("[OUTBOX-DRAIN] Збій Bank Refund Retry батчу: %s", exc)
+        refund_stats = _error_batch_stats(exc)
+
+    # 3. Повертаємо типізований агрегований підсумок для cron / внутрішнього тригера
+    return {
+        "ok": crm_stats["failed"] == 0 and refund_stats["failed"] == 0,
+        "crm_outbox": crm_stats,
+        "refund_retries": refund_stats,
+    }
+
+
+def should_inline_flush() -> bool:
+    """Перевірити, чи активовано inline-дренаж Outbox після запитів (Vercel)."""
+    if os.getenv("VERCEL", "").strip() == "1":
+        return True
+    raw = os.getenv("OUTBOX_INLINE_FLUSH", "").strip().lower()
+    return raw in ("1", "true", "yes", "on")
+
+
+def flush_crm_outbox_best_effort(*, limit: int = 20) -> None:
+    """Неблокуюче прогнати батч CRM Outbox у BackgroundTasks без впливу на запит."""
+    # 1. Намагаємося миттєво доставити свіжі події у CORPUS CRM без прокидання винятків
+    try:
+        stats = relay_once(limit=limit)
+        if stats["failed"] > 0:
+            logger.warning(
+                "[OUTBOX-INLINE] Частковий збій доставки CRM (%s)",
+                stats["last_error"],
+            )
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("[OUTBOX-INLINE] Транзитний збій inline-дренажу CRM: %s", exc)
+
+
 def main() -> None:
     """Запустити безперервний цикл Outbox Relay (CRM + ретраї рефандів банку)."""
     configure_store_logging()

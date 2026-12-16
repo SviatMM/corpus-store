@@ -593,3 +593,25 @@ class CrmWebhookResponse(BaseModel):
     duplicate: bool | None = None
     user_id: int | None = None
     customer_tier: str | None = None
+
+
+class OutboxBatchStatsOut(BaseModel):
+    """Статистика одного обмеженого батчу доставки Transactional Outbox."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    claimed: int
+    published: int
+    failed: int
+    dead_lettered: int
+    last_error: str | None = None
+
+
+class OutboxDrainResponse(BaseModel):
+    """Результат одного запуску дренажу CRM Outbox і Bank Refund Retry."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    ok: bool
+    crm_outbox: OutboxBatchStatsOut
+    refund_retries: OutboxBatchStatsOut

@@ -1,6 +1,6 @@
 """HTTP-маршрути замовлень: ACID-чекаут, історія, PSP-оплата і скасування."""
 
-from fastapi import APIRouter
+from fastapi import APIRouter, BackgroundTasks
 
 from routers.deps import CurrentUser
 from schemas.order import CheckoutRequest, OrderTrackRequest, PayOrderRequest
@@ -13,7 +13,7 @@ from schemas.responses import (
     PayOrderResponse,
     RepeatOrderResponse,
 )
-from services import order_service
+from services import order_service, outbox_relay
 
 router = APIRouter(prefix="/api/v1/orders", tags=["orders"])
 
@@ -26,10 +26,17 @@ router = APIRouter(prefix="/api/v1/orders", tags=["orders"])
 )
 def create_order_route(
     user: CurrentUser,
+    background_tasks: BackgroundTasks,
     body: CheckoutRequest | None = None,
 ) -> dict:
     """Оформити замовлення в ACID: доставка зі Складу або самовивіз із Магазину."""
-    return order_service.create_order(user["id"], body or CheckoutRequest())
+    # 1. Фіксуємо замовлення й подію order.created в одній транзакції PostgreSQL
+    result = order_service.create_order(user["id"], body or CheckoutRequest())
+
+    # 2. У serverless-режимі запускаємо неблокуючий inline-дренаж подій у CRM
+    if outbox_relay.should_inline_flush():
+        background_tasks.add_task(outbox_relay.flush_crm_outbox_best_effort)
+    return result
 
 
 @router.post(

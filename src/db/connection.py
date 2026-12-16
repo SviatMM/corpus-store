@@ -3,6 +3,7 @@
 import atexit
 import json
 import logging
+import os
 import queue
 import re
 import threading
@@ -32,12 +33,15 @@ sql_logger = logging.getLogger("corpus.sql")
 _DB_SESSION_OPTIONS = "-c lock_timeout=5000 -c statement_timeout=15000"
 _POOL_MIN_SIZE = 2
 _POOL_MAX_SIZE = 20
+_VERCEL_POOL_MIN_SIZE = 0
+_VERCEL_POOL_MAX_SIZE = 4
 _POOL_TIMEOUT_SECONDS = 15.0
 
 _POOL_LOCK = threading.Lock()
 _POOL: Any = None
-_POOL_KEY: tuple[str, bool] | None = None
+_POOL_KEY: tuple[str, bool, bool, str | None, int, int] | None = None
 
+_DB_SCHEMA_RE = re.compile(r"^[a-z_][a-z0-9_]*$")
 _SQL_LITERAL_RE = re.compile(r"Literal\([^)]*\)")
 _SQL_PASSWORD_RE = re.compile(r"(?i)(\bPASSWORD\s+)'(?:''|[^'])*'")
 
@@ -198,24 +202,79 @@ class _LifoConnectionPool:
                 conn.close()
 
 
-def _build_conn_kwargs() -> dict[str, Any]:
-    """Сформувати параметри з'єднання psycopg із таймаутами та TracingCursor."""
-    # 1. Завжди задаємо dict_row, таймаути та TracingCursor для SQL-метрик і slow SQL
-    return {
+def is_transaction_pooler(conninfo: str) -> bool:
+    """Визначити, чи підключення йде через Supavisor / PgBouncer Transaction Mode."""
+    # 1. Явний прапорець середовища має найвищий пріоритет
+    if os.getenv("DB_TRANSACTION_POOLER", "").strip() == "1":
+        return True
+
+    # 2. Розпізнаємо порт Supavisor :6543 або домен pooler.supabase.com у DSN
+    lowered = conninfo.lower()
+    return ":6543" in lowered or "pooler.supabase.com" in lowered
+
+
+def _resolve_db_schema() -> str | None:
+    """Зчитати й провалідувати опційну схему PostgreSQL із DB_SCHEMA."""
+    raw = os.getenv("DB_SCHEMA", "").strip()
+    if not raw:
+        return None
+    if not _DB_SCHEMA_RE.fullmatch(raw):
+        raise ValueError(
+            "Некоректне значення DB_SCHEMA: дозволено лише [a-z_][a-z0-9_]*"
+        )
+    return raw
+
+
+def _resolve_pool_sizes() -> tuple[int, int]:
+    """Визначити (min_size, max_size) пулу з урахуванням Vercel та env-перевизначень."""
+    # 1. На Vercel обираємо ощадні дефолти (0..4), локально у Docker — 2..20
+    is_vercel = os.getenv("VERCEL", "").strip() == "1"
+    default_min = _VERCEL_POOL_MIN_SIZE if is_vercel else _POOL_MIN_SIZE
+    default_max = _VERCEL_POOL_MAX_SIZE if is_vercel else _POOL_MAX_SIZE
+
+    # 2. Дозволяємо точкове перевизначення через DB_POOL_MIN_SIZE / DB_POOL_MAX_SIZE
+    raw_min = os.getenv("DB_POOL_MIN_SIZE", "").strip()
+    raw_max = os.getenv("DB_POOL_MAX_SIZE", "").strip()
+    min_size = max(0, int(raw_min)) if raw_min else default_min
+    max_size = max(1, int(raw_max)) if raw_max else default_max
+    if min_size > max_size:
+        min_size = max_size
+    return min_size, max_size
+
+
+def _build_conn_kwargs(conninfo: str | None = None) -> dict[str, Any]:
+    """Сформувати параметри з'єднання psycopg (таймаути, TracingCursor, Supavisor)."""
+    # 1. Визначаємо цільовий рядок підключення та базові параметри курсора
+    target_dsn = app_config.settings.database_url if conninfo is None else conninfo
+    kwargs: dict[str, Any] = {
         "row_factory": dict_row,
-        "options": _DB_SESSION_OPTIONS,
         "cursor_factory": TracingCursor,
     }
+
+    # 2. У режимі Supavisor вимикаємо prepared statements і прибираємо startup options
+    if is_transaction_pooler(target_dsn):
+        kwargs["prepare_threshold"] = None
+        return kwargs
+
+    # 3. Для прямого PostgreSQL / Docker зберігаємо startup-таймаути та опційну схему
+    options = _DB_SESSION_OPTIONS
+    schema = _resolve_db_schema()
+    if schema is not None:
+        options = f"{options} -c search_path={schema},public"
+    kwargs["options"] = options
+    return kwargs
 
 
 def _create_pool(conninfo: str, kwargs: dict[str, Any]) -> Any:
     """Створити psycopg_pool.ConnectionPool або резервний _LifoConnectionPool."""
+    min_size, max_size = _resolve_pool_sizes()
+
     # 1. Використовуємо офіційний psycopg_pool, якщо він встановлений у середовищі
     if _PsycopgConnectionPool is not None:
         return _PsycopgConnectionPool(
             conninfo=conninfo,
-            min_size=_POOL_MIN_SIZE,
-            max_size=_POOL_MAX_SIZE,
+            min_size=min_size,
+            max_size=max_size,
             timeout=_POOL_TIMEOUT_SECONDS,
             kwargs=kwargs,
             open=True,
@@ -225,7 +284,7 @@ def _create_pool(conninfo: str, kwargs: dict[str, Any]) -> Any:
     return _LifoConnectionPool(
         conninfo,
         kwargs=kwargs,
-        max_size=_POOL_MAX_SIZE,
+        max_size=max_size,
         timeout=_POOL_TIMEOUT_SECONDS,
     )
 
@@ -233,7 +292,11 @@ def _create_pool(conninfo: str, kwargs: dict[str, Any]) -> Any:
 def _get_pool() -> Any:
     """Повернути singleton-пул підключень PostgreSQL із потокобезпечним створенням."""
     global _POOL, _POOL_KEY
-    current_key = (app_config.settings.database_url, app_config.settings.log_sql)
+    dsn = app_config.settings.database_url
+    pooled = is_transaction_pooler(dsn)
+    schema = _resolve_db_schema()
+    min_size, max_size = _resolve_pool_sizes()
+    current_key = (dsn, app_config.settings.log_sql, pooled, schema, min_size, max_size)
     if _POOL is not None and current_key == _POOL_KEY:
         return _POOL
 
@@ -242,7 +305,7 @@ def _get_pool() -> Any:
             return _POOL
         if _POOL is not None:
             _POOL.close()
-        _POOL = _create_pool(app_config.settings.database_url, _build_conn_kwargs())
+        _POOL = _create_pool(dsn, _build_conn_kwargs(dsn))
         _POOL_KEY = current_key
         return _POOL
 
@@ -261,9 +324,29 @@ def close_db_pool() -> None:
 atexit.register(close_db_pool)
 
 
+@contextmanager
+def _connection_with_schema(
+    pool_cm: AbstractContextManager[Any],
+    schema: str,
+) -> Iterator[Any]:
+    """Виставити безпечний search_path для Supavisor Transaction Mode."""
+    # 1. Будуємо параметризований ідентифікатор схеми без інтерполяції рядків
+    stmt = psycopg_sql.SQL("SET search_path TO {}, public").format(
+        psycopg_sql.Identifier(schema)
+    )
+    with pool_cm as conn:
+        conn.execute(stmt)
+        yield conn
+
+
 def get_connection() -> AbstractContextManager[Any]:
     """Отримати з'єднання з PostgreSQL із singleton-пулу (dict_row і таймаути)."""
-    return _get_pool().connection()
+    # 1. За замовчуванням повертаємо контекстний менеджер пулу напряму (0 overhead)
+    pool_cm = _get_pool().connection()
+    schema = _resolve_db_schema()
+    if schema is not None and is_transaction_pooler(app_config.settings.database_url):
+        return _connection_with_schema(pool_cm, schema)
+    return pool_cm
 
 
 def check_db_connection() -> bool:

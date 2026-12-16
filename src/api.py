@@ -6,9 +6,11 @@ import os
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import psycopg
 from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
@@ -31,21 +33,59 @@ from schemas.responses import HealthResponse, PublicConfigResponse
 mimetypes.add_type("image/webp", ".webp")
 mimetypes.add_type("image/avif", ".avif")
 
-STATIC_DIR = Path(__file__).parent / "static"
+STATIC_DIR = Path(__file__).resolve().parent / "static"
 http_logger = logging.getLogger("corpus.http")
 
-_DEFAULT_CSP = (
-    "default-src 'self'; "
-    "script-src 'self'; "
-    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
-    "font-src 'self' https://fonts.gstatic.com; "
-    "img-src 'self' data: https:; "
-    "media-src 'self'; "
-    "connect-src 'self'; "
-    "object-src 'none'; "
-    "base-uri 'self'; "
-    "frame-ancestors 'none'"
-)
+_VERCEL_ORIGIN_REGEX = r"^https://[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)*\.vercel\.app$"
+
+
+def _extract_origin(url: str) -> str | None:
+    """Витягти нормалізований HTTP(S)-origin (scheme://host[:port]) із URL."""
+    parts = urlsplit(url.strip())
+    if parts.scheme in ("http", "https") and parts.netloc:
+        return f"{parts.scheme}://{parts.netloc}"
+    return None
+
+
+def _build_allowed_origins() -> list[str]:
+    """Зібрати суворий whitelist CORS-origin із публічних URL екосистеми."""
+    # 1. Додаємо публічні URL Store, Bank і CRM, а також опційний CORS_ALLOW_ORIGINS
+    raw_urls = [
+        app_config.settings.store_public_url,
+        app_config.settings.bank_public_url,
+        app_config.settings.crm_public_url,
+        *os.getenv("CORS_ALLOW_ORIGINS", "").split(","),
+    ]
+    origins: list[str] = []
+    for raw in raw_urls:
+        origin = _extract_origin(raw)
+        if origin and origin not in origins:
+            origins.append(origin)
+    return origins
+
+
+def _build_default_csp() -> str:
+    """Сформувати Content-Security-Policy з урахуванням публічних URL і Vercel."""
+    # 1. Дозволяємо connect-src для 'self', Vercel і публічних сервісів екосистеми
+    connect_sources = ["'self'", "https://*.vercel.app"]
+    for origin in _build_allowed_origins():
+        if origin not in connect_sources:
+            connect_sources.append(origin)
+    connect_directive = " ".join(connect_sources)
+    return (
+        "default-src 'self'; "
+        "script-src 'self'; "
+        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+        "font-src 'self' https://fonts.gstatic.com; "
+        "img-src 'self' data: https:; "
+        "media-src 'self'; "
+        f"connect-src {connect_directive}; "
+        "object-src 'none'; "
+        "base-uri 'self'; "
+        "frame-ancestors 'none'"
+    )
+
+
 _DOCS_CSP = (
     "default-src 'self'; "
     "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
@@ -82,7 +122,15 @@ async def lifespan(_app: FastAPI):
     """Підготувати PostgreSQL у threadpool при старті й закрити пул при зупинці."""
     # 1. Підключаємо фільтр /api/v1/health до uvicorn.access і запускаємо init_db
     install_health_check_filter()
-    if not app_config.settings.skip_startup_ddl:
+    raw_skip = os.getenv("SKIP_STARTUP_DDL")
+    if raw_skip is not None:
+        should_skip_ddl = raw_skip.strip().lower() in ("1", "true", "yes", "on")
+    else:
+        should_skip_ddl = (
+            app_config.settings.skip_startup_ddl
+            or os.getenv("VERCEL", "").strip() == "1"
+        )
+    if not should_skip_ddl:
         await run_in_threadpool(init_db)
     try:
         yield
@@ -102,6 +150,22 @@ def create_app() -> FastAPI:
         docs_url=None if is_prod else "/docs",
         redoc_url=None if is_prod else "/redoc",
         openapi_url=None if is_prod else "/openapi.json",
+    )
+
+    # 1b. Налаштовуємо суворий CORS whitelist для екосистеми та Vercel-деплоїв
+    application.add_middleware(
+        CORSMiddleware,
+        allow_origins=_build_allowed_origins(),
+        allow_origin_regex=_VERCEL_ORIGIN_REGEX,
+        allow_credentials=True,
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+        allow_headers=[
+            "Authorization",
+            "Content-Type",
+            "X-Request-ID",
+            "Idempotency-Key",
+            "X-Corpus-Crm-Key",
+        ],
     )
 
     @application.middleware("http")
@@ -158,7 +222,7 @@ def create_app() -> FastAPI:
         response.headers.setdefault(
             "Referrer-Policy", "strict-origin-when-cross-origin"
         )
-        csp_policy = _DOCS_CSP if path in _DOCS_PATHS else _DEFAULT_CSP
+        csp_policy = _DOCS_CSP if path in _DOCS_PATHS else _build_default_csp()
         response.headers.setdefault("Content-Security-Policy", csp_policy)
         if app_config.settings.app_env == "production":
             response.headers.setdefault("Strict-Transport-Security", _HSTS_VALUE)

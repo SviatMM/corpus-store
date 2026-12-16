@@ -2,7 +2,7 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Path, Query
+from fastapi import APIRouter, BackgroundTasks, Path, Query
 
 from routers.deps import AdminUser, StaffUser
 from schemas.admin import (
@@ -26,7 +26,7 @@ from schemas.responses import (
     RetryRefundResponse,
     SalesAnalyticsResponse,
 )
-from services import admin_service, promo_service
+from services import admin_service, outbox_relay, promo_service
 
 router = APIRouter(prefix="/api/v1/admin", tags=["admin"])
 
@@ -71,9 +71,16 @@ def update_order_status_route(
     order_id: int,
     body: OrderStatusUpdateRequest,
     user: StaffUser,
+    background_tasks: BackgroundTasks,
 ) -> dict:
     """Змінити статус замовлення (packing, shipped, delivered, cancelled)."""
-    return admin_service.update_order_status(user, order_id, body)
+    # 1. Оновлюємо статус замовлення та пишемо подію у Transactional Outbox
+    result = admin_service.update_order_status(user, order_id, body)
+
+    # 2. У serverless-режимі запускаємо неблокуючий inline-дренаж подій у CRM
+    if outbox_relay.should_inline_flush():
+        background_tasks.add_task(outbox_relay.flush_crm_outbox_best_effort)
+    return result
 
 
 @router.get(
